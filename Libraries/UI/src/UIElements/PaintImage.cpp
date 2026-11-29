@@ -206,15 +206,22 @@ void PaintImage::initDrawMaskShader() {
 
         out vec4 FragColor;
 
+        float sampleMask(vec2 coord) {
+            if (any(lessThan(coord, vec2(0.0))) || any(greaterThanEqual(coord, vec2(1.0)))) {
+                return 0.0;
+            }
+            return texture(tex, coord).r;
+        }
+
         void main() {
             float center = texture(tex, texCoord).r;
 
             // 1. Sample neighboring pixels to detect the edge
             vec2 offset = texelSize * u_thickness;
-            float top    = texture(tex, texCoord + vec2(0.0,  offset.y)).r;
-            float bottom = texture(tex, texCoord + vec2(0.0, -offset.y)).r;
-            float left   = texture(tex, texCoord + vec2(-offset.x, 0.0)).r;
-            float right  = texture(tex, texCoord + vec2( offset.x, 0.0)).r;
+            float top    = sampleMask(texCoord + vec2(0.0,  offset.y));
+            float bottom = sampleMask(texCoord + vec2(0.0, -offset.y));
+            float left   = sampleMask(texCoord + vec2(-offset.x, 0.0));
+            float right  = sampleMask(texCoord + vec2( offset.x, 0.0));
 
             // Compute gradient magnitude (Sobel-like edge detection)
             float dx = right - left;
