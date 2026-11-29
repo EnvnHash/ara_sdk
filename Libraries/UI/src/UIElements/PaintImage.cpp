@@ -1,9 +1,10 @@
+#include <execution>
 #include "PaintImage.h"
 #include <UISharedRes.h>
 #include <Shaders/ShaderCollector.h>
+#include <ImageIO/FreeImageHandler.h>
 #include <Utils/Texture.h>
 #include <GLBase.h>
-
 #include "UIWindow.h"
 
 using namespace glm;
@@ -460,7 +461,7 @@ std::optional<ivec2> PaintImage::getMousePosInTexPixSpace(const Texture* tex, co
     };
 }
 
-glm::vec4 PaintImage::pickColor(const vec2& mousePos) {
+vec4 PaintImage::pickColor(const vec2& mousePos) {
     const auto tex = getTexture();
     if (!tex) {
         return {};
@@ -494,6 +495,14 @@ glm::vec4 PaintImage::pickColor(const vec2& mousePos) {
 }
 
 void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance) {
+    if (m_useGpuColSel) {
+        colorSelectGPU(mousePos, col, tolerance);
+    } else {
+        colorSelectCPU(mousePos, col, tolerance);
+    }
+}
+
+void PaintImage::colorSelectGPU(const vec2& mousePos, vec4& col, const float tolerance) {
     postGLError();
 
     const auto tex = getTexture();
@@ -587,6 +596,119 @@ void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolera
         m_maskUiImg->setTexId(m_maskTex[m_maskSeedReadIdx]->getId(), m_maskTex[m_maskSeedReadIdx]->getWidth(), m_maskTex[m_maskSeedReadIdx]->getHeight(), 8);
         getSharedRes()->reqRedraw();
     }*/
+}
+
+float PaintImage::color_distance(const u8vec4 c1, const u8vec4 c2) noexcept {
+    const glm::vec3 rgb1(c1.r, c1.g, c1.b);
+    const glm::vec3 rgb2(c2.r, c2.g, c2.b);
+
+    // glm::distance computes length(rgb1 - rgb2) in [0, 441.67].
+    // Dividing by sqrt(3) maps it directly onto.
+    constexpr float inv_sqrt3 = 0.577350269f;
+    return glm::distance(rgb1, rgb2) * inv_sqrt3;
+}
+
+
+// Calculates mask opacity (0-255) for a pixel given its distance to target
+uint8_t PaintImage::evaluate_pixel(const u8vec4 target, const u8vec4 current, const WandOptions& opts) noexcept {
+    const float dist = color_distance(target, current);
+    if (dist > opts.tolerance) {
+        return 0;
+    }
+    if (!opts.anti_alias || opts.tolerance <= 0.0f) {
+        return 255;
+    }
+
+    // Smooth falloff in the outer 15% of the tolerance band using glm::smoothstep
+    const float feather_start = opts.tolerance * 0.85f;
+    const float alpha = 1.0f - smoothstep(feather_start, opts.tolerance, dist);
+    return static_cast<uint8_t>(glm::round(alpha * 255.0f));
+}
+
+void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tolerance) {
+    if (!m_fbo) {
+        return;
+    }
+    constexpr float inv_sqrt3 = 0.577350269f;
+    const WandOptions opts {
+        .tolerance = glm::clamp(tolerance, 0.f, 1.f) * 255.f * inv_sqrt3,
+        .contiguous = true,
+        .anti_alias = true,
+    };
+
+    const auto tex = getTexture();
+    if (!tex) {
+        return;
+    }
+
+    const auto mp = getMousePosInTexPixSpace(tex, mousePos);
+    if (mp == std::nullopt) {
+        return;
+    }
+
+    const auto seed = mp.value();
+    const auto image_size = ivec2{m_fbo->getWidth(), m_fbo->getHeight()};
+    const auto width = static_cast<size_t>(image_size.x);
+    const auto height = static_cast<size_t>(image_size.y);
+
+    const size_t total_pixels = width * height;
+    std::vector<uint8_t> bits(total_pixels * 4);
+    glBindTexture(GL_TEXTURE_2D, m_fbo->getColorImg());
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, bits.data());
+
+    std::vector<uint8_t> mask(total_pixels, 0);
+
+    // Bounds check using glm::all and relational vector operators
+    if (glm::any(lessThan(seed, ivec2(0))) ||
+        glm::any(greaterThanEqual(seed, image_size))) {
+        return;
+    }
+
+    const auto to_index = [width](const int x, const int y) noexcept -> size_t {
+        return static_cast<size_t>(y) * width + static_cast<size_t>(x);
+    };
+
+    auto pixels = as_rgba_span(bits);
+    const u8vec4 target_color(col.r * 255.f, col.g * 255.f, col.b * 255.f, col.a * 255.f);
+
+    std::vector<uint8_t> visited(total_pixels, 0);
+    std::vector<size_t> stack;
+    stack.reserve(total_pixels / 8);
+
+    const auto add_if_valid = [&](const size_t index) {
+        if (visited[index]) {
+            return;
+        }
+        visited[index] = 1;
+        const auto alpha = evaluate_pixel(target_color, pixels[index], opts);
+        if (alpha > 0) {
+            mask[index] = alpha;
+            stack.push_back(index);
+        }
+    };
+
+    add_if_valid(to_index(seed.x, seed.y));
+    while (!stack.empty()) {
+        const auto index = stack.back();
+        stack.pop_back();
+        const auto x = static_cast<int>(index % width);
+        const auto y = static_cast<int>(index / width);
+
+        if (x > 0) {
+            add_if_valid(index - 1);
+        }
+        if (static_cast<size_t>(x + 1) < width) {
+            add_if_valid(index + 1);
+        }
+        if (y > 0) {
+            add_if_valid(index - width);
+        }
+        if (static_cast<size_t>(y + 1) < height) {
+            add_if_valid(index + width);
+        }
+    }
+
+    FreeImage::Save("test_out.png", FIF_PNG, m_fbo->getWidth(), m_fbo->getHeight(), 1, mask.data());
 }
 
 void PaintImage::setCursor() {

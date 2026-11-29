@@ -1131,7 +1131,7 @@ bool FBO::saveToFile(const filesystem::path &filename, const size_t attachNr, co
 
 void FBO::getTexImage(FIBITMAP* bitmap, GLuint texId, const GLenum saveTarget, const GLenum format) const {
     if (bitmap) {
-        auto bits = FreeImage_GetBits(bitmap);
+        const auto bits = FreeImage_GetBits(bitmap);
 #ifdef ARA_USE_GLES31
         glesGetTexImage(texId, saveTarget, format, m_pixType, m_tex_width, m_tex_height, bits);
 #else

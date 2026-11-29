@@ -20,6 +20,11 @@ public:
         GLuint num_groups_y;
         GLuint num_groups_z;
     };
+    struct WandOptions {
+        float tolerance = 32.0f;   // 0.0 to 255.0
+        bool contiguous = true;    // True = connected pixels only; False = global color match
+        bool anti_alias = true;    // Softens edges based on distance falloff
+    };
 
     PaintImage();
     ~PaintImage() override;
@@ -57,6 +62,8 @@ public:
     void setCursor();
 
     void                    colorSelect(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
+    void                    colorSelectGPU(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
+    void                    colorSelectCPU(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
     glm::vec4               pickColor(const glm::vec2& mousePos);
     [[nodiscard]] glm::vec4 getPickColor() const { return m_pickColor; }
     void                    saveToFile(const std::filesystem::path &filename) const;
@@ -66,6 +73,16 @@ public:
     void restoreFile(const std::filesystem::path &filename);
 
 protected:
+    static float color_distance(glm::u8vec4 c1, glm::u8vec4 c2) noexcept;
+    static uint8_t evaluate_pixel(glm::u8vec4 target, glm::u8vec4 current, const WandOptions& opts) noexcept;
+    static std::span<const glm::u8vec4> as_rgba_span(const std::vector<uint8_t>& buffer) noexcept {
+        assert(buffer.size() % sizeof(glm::u8vec4) == 0 && "Buffer size must be a multiple of 4 bytes");
+        return {
+            reinterpret_cast<const glm::u8vec4*>(buffer.data()), buffer.size() / sizeof(glm::u8vec4)
+        };
+    }
+
+
     std::optional<glm::ivec2> getMousePosInTexPixSpace(const Texture* tex, const glm::vec2& mousePos);
     virtual void initFbo();
     void initMaskTex();
@@ -97,6 +114,7 @@ protected:
     GLuint                                          m_atomicBuffer = 0;
     GLuint                                          m_indirectBuffer = 0;
 
+    static constexpr bool                           m_useGpuColSel = false;
 #ifdef ARA_USE_GLFW
     GLFWcursor*                                     m_cursor{};
 #endif

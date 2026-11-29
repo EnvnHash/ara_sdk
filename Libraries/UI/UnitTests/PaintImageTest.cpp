@@ -1,6 +1,7 @@
 #include "TestCommon.h"
 #include "UIApplication.h"
 #include "UIElements/PaintImage.h"
+#include <ImageIO/FreeImageHandler.h>
 
 using namespace std;
 
@@ -269,6 +270,38 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
         EXPECT_EQ(pixels[1], 255);
         EXPECT_EQ(pixels[2], 255);
     }, 300, 300);
+}
+
+TEST(UITest, PaintImageColorSelectFillsConnectedRegion) {
+    const auto outputPath = filesystem::current_path() / "test_out.png";
+    std::filesystem::remove(outputPath);
+
+    appBody([&](const UIApplication &app) {
+        auto& img = addImageBase(app);
+        img.setSize(710, 400);
+        img.setImg("test/test-tex.png", 1);
+        iterate(app);
+
+        auto color = glm::vec4(1.f, 0.f, 0.f, 1.f);
+        img.colorSelect({27.f, 104.f}, color, 0.8f);
+    }, [&](const UIApplication &) {
+        auto* bitmap = FreeImage::Load(outputPath.string());
+        ASSERT_NE(bitmap, nullptr);
+        ASSERT_EQ(FreeImage_GetWidth(bitmap), 1100);
+        ASSERT_EQ(FreeImage_GetHeight(bitmap), 619);
+
+        const auto pitch = FreeImage_GetPitch(bitmap);
+        const auto* bits = FreeImage_GetBits(bitmap);
+        const auto row = [&](const int yFromTop) {
+            return bits + static_cast<size_t>(FreeImage_GetHeight(bitmap) - 1 - yFromTop) * pitch;
+        };
+        EXPECT_EQ(row(150)[10], 255);
+        EXPECT_EQ(row(150)[100], 0);
+        EXPECT_EQ(row(250)[10], 0);
+
+        FreeImage::Unload(bitmap);
+        filesystem::remove(outputPath);
+    }, 800, 500);
 }
 
 } // namespace ara::UiUnitTest::PaintImageTests
