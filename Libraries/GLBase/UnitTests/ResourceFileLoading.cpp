@@ -48,8 +48,15 @@ protected:
         color: defaults.color
     });
         auto p = std::filesystem::path(m_resRootPath) / m_resFile;
+        std::filesystem::create_directories(p.parent_path());
         std::ofstream outFile(p);
+        if (!outFile.is_open()) {
+            throw std::runtime_error("Failed to open file for writing: " + p.string());
+        }
         outFile << testResFile;
+        if (!outFile) {
+            throw std::runtime_error("Failed to write file: " + p.string());
+        }
         outFile.close();
     }
 
@@ -115,7 +122,7 @@ TEST_F(ResourceTest, ResourceFileGetColor) {
     const auto col = nd->getValue("color");
     EXPECT_EQ(col, "defaults.color");
 
-    const auto resCol = static_cast<AssetColor*>(am->findNode(col));
+    const auto resCol = dynamic_cast<AssetColor*>(am->findNode(col));
     EXPECT_NE(resCol, nullptr);
     EXPECT_EQ(resCol->getColorVec4().r, 0.f);
     EXPECT_EQ(resCol->getColorVec4().g, 0.f);
@@ -128,7 +135,7 @@ TEST_F(ResourceTest, ResourceFileGetPercent) {
     const auto col = nd->getValue("color");
     EXPECT_EQ(col, "defaults.color");
 
-    const auto resCol = static_cast<AssetColor*>(am->findNode(col));
+    const auto resCol = dynamic_cast<AssetColor*>(am->findNode(col));
     EXPECT_NE(resCol, nullptr);
     EXPECT_EQ(resCol->getColorVec4().r, 0.f);
     EXPECT_EQ(resCol->getColorVec4().g, 0.f);

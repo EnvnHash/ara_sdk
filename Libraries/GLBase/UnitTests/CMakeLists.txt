@@ -8,9 +8,8 @@ include(UnitTestDependencies)
 
 # add test source files
 file(GLOB GLBASE_UT_SRC
-    TypoGlyphMapTest.cpp
+    #ContextSharingFbo.cpp # disabled
     ContextSharing.cpp
-    #ContextSharingFbo.cpp
     CreateFbo.cpp
     CreateGLCtx.cpp
     CreateWindow.cpp
@@ -27,6 +26,7 @@ file(GLOB GLBASE_UT_SRC
     LoadTexture.cpp
     NativeWindow.cpp
     SaveTexture.cpp
+    TypoGlyphMapTest.cpp
     PolygonTest.cpp
     PolygonSerializationHps.cpp
     PolygonSerialization.cpp

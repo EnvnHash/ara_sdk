@@ -8,12 +8,12 @@ using namespace std;
 using fs = std::filesystem::path;
 
 namespace ara::GLBaseUnitTest::LoadTexture {
-    GLFWWindow gwin;
-    unique_ptr<Quad> quad;
-    Shaders *texShader;
-    GLBase m_glbase;
-    Texture tex(&m_glbase);
-    glWinPar gp{
+    static GLFWWindow gwin;
+    static unique_ptr<Quad> quad;
+    static Shaders *texShader;
+    static GLBase m_glbase;
+    static Texture tex(&m_glbase);
+    static glWinPar gp{
         .size = glm::ivec2{ 64, 64 }
     };             // define Parameters for windows instantiating
 
@@ -30,13 +30,13 @@ namespace ara::GLBaseUnitTest::LoadTexture {
         tex.bind(0);                                   // bind the texture to that unit
         quad->draw();                                   // draw the quad, the quad will be white which is the standard color of a Quad
 
+        vector<GLubyte> data(gp.size.x * gp.size.y * 4);
+        glReadBuffer(GL_BACK);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, gp.size.x, gp.size.y, GL_RGBA, GL_UNSIGNED_BYTE, data.data());
         ASSERT_EQ(postGLError(), GL_NO_ERROR);          // be sure that there are no GL errors, just for testing, normally not needed
-        gwin.swap();                                    // execute the opengl command queue by swapping the frame buffers, runLoop() does this automatically, but we want to quit immediately so do the swap manually here
 
-        // that's all to draw a quad, now we are reading back the framebuffer and check that everything was drawn correctly
-
-        // read back
-        const auto data= readBack(gp.size);
+        // Read the rendered back buffer before swapping; the front buffer is not reliable after a swap.
         const int segStep = gp.size.x / 4;
         int segStepHalf = segStep / 2;
 
@@ -65,20 +65,23 @@ namespace ara::GLBaseUnitTest::LoadTexture {
         for (auto &it: checkColors) {
             const size_t ptr = (std::get<0>(it) + std::get<1>(it) * gp.size.x) * 4;
             for (int i = 0; i < 3; i++) {
-                ASSERT_EQ(static_cast<int>(data[ptr + i]), std::get<2>(it)[i]);
+                EXPECT_EQ(static_cast<int>(data[ptr + i]), std::get<2>(it)[i]);
             }
         }
 
+        gwin.swap();
         didRun = true;
         gwin.destroy();
     }
 
     TEST(GLBaseTest, LoadTexture) {
-        createGlBaseCtx(gwin);
+        ASSERT_TRUE(gwin.create(gp));
+        ASSERT_EQ(true, initGLEW());
 
         quad = make_unique<Quad>(QuadInitParams{.color = { 1.f, 0.f, 0.f, 1.f} });  // create a Quad, standard width and height (normalized into -1|1), static red
         texShader = m_glbase.shaderCollector().getStdTex(); // get a simple standard color shader
-        tex.loadTexture2D("loadTexTest.png", 1);
+        const auto texturePath = fs(__FILE__).parent_path() / "data" / "loadTexTest.png";
+        ASSERT_NE(tex.loadTexture2D(texturePath.string(), 1), 0U);
         staticDrawFunc();
 
         EXPECT_TRUE(didRun);

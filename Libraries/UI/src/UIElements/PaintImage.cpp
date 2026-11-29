@@ -399,7 +399,7 @@ void PaintImage::mouseIn(hidData& data) {
 
 void PaintImage::mouseOut(hidData& data) {
     LOG << "mouseOut";
-    Image::mouseIn(data);
+    Image::mouseOut(data);
     resetCursor();
 }
 
@@ -854,18 +854,25 @@ void PaintImage::setCursor() {
 void PaintImage::setCircleCursor() {
 #ifdef ARA_USE_GLFW
     const auto glfwWin = getWindow()->getWinHandle();
-    m_cursor = GLFWWindow::createCircularMouseCursor(static_cast<int>(m_brush.size * getParentContentScale().x), {0.7f, 0.7f, 0.7f, 0.6f});
-    glfwSetCursor(static_cast<GLFWwindow*>(glfwWin->getWin()), m_cursor);
+    auto* cursor = GLFWWindow::createCircularMouseCursor(static_cast<int>(m_brush.size * getParentContentScale().x), {0.7f, 0.7f, 0.7f, 0.6f});
+    if (!cursor) {
+        return;
+    }
+    glfwSetCursor(static_cast<GLFWwindow*>(glfwWin->getWin()), cursor);
+    if (m_cursor) {
+        glfwDestroyCursor(m_cursor);
+    }
+    m_cursor = cursor;
 #endif
 }
 
 void PaintImage::resetCursor() {
 #ifdef ARA_USE_GLFW
+    getSharedRes()->winHandle->setMouseCursor(WinMouseIcon::arrow);
     if (m_cursor) {
         glfwDestroyCursor(m_cursor);
         m_cursor = nullptr;
     }
-    getSharedRes()->winHandle->setMouseCursor(WinMouseIcon::arrow);
 #endif
 }
 

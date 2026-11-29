@@ -30,10 +30,16 @@ int GLFWWindow::init(const glWinPar &gp) {
     m_monHeight  = 0;
 
     glfwSetErrorCallback(error_callback);
+
 #ifdef ARA_USE_OSMESA
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
 #endif
     // Initialize the library
+
+#ifdef __linux__
+    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+#endif
+
     if (gp.doInit && !glfwInit()) {
         LOGE << "GLFW init failed!!!!";
         return false;

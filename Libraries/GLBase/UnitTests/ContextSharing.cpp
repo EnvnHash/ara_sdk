@@ -1,14 +1,12 @@
 #include "GLBaseUnitTestCommon.h"
 
 #include <GeoPrimitives/Quad.h>
-#include <Utils/Typo/TypoGlyphMap.h>
-#include "Asset/AssetManager.h"
 
 using namespace std;
 
 namespace ara::GLBaseUnitTest::ContextSharing {
 
-std::function<void()> renderLambda(vector<GLFWWindow>& windows, GLBase& m_glBase, int i) {
+static std::function<void()> renderLambda(vector<GLFWWindow>& windows, GLBase& m_glBase, int i) {
     return [&windows, &m_glBase, i]() {
         windows[i].makeCurrent();
 
@@ -29,13 +27,16 @@ std::function<void()> renderLambda(vector<GLFWWindow>& windows, GLBase& m_glBase
         colShader->begin();                                // bind the shader
         colShader->setIdentMatrix4fv("m_pvm");    // set the model-view-projection matrix to an indent matrix
         quad->draw();                                    // draw the quad, the quad will be white which is the standard color of a Quad
+        GLubyte data[4]{};
+        glReadBuffer(GL_BACK);
+        glReadPixels(static_cast<GLint>(windows[i].getWidth() / 2), static_cast<GLint>(windows[i].getHeight() / 2),
+                     1, 1, GL_RGBA, GL_UNSIGNED_BYTE, data);
 
         ASSERT_EQ(GL_NO_ERROR, postGLError());
 
         windows[i].swap();                            // execute the opengl command queue by swapping the framebuffers, runLoop() does this automatically, but we want to quit immediately so do the swap manually here
 
-        // that's all to draw a quad, now we are reading back the framebuffer and check that everything was drawn correctly
-        auto data = readBack({1, 1});
+        // Verify the center pixel captured from GL_BACK before swapping.
 
         // check that it's really red
         ASSERT_EQ(postGLError(), GL_NO_ERROR);
@@ -51,6 +52,9 @@ TEST(GLBaseTest, ContextSharing) {
 
     // init the base context
     ASSERT_TRUE(m_glbase.init(false));
+    if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+        GTEST_SKIP() << "Context sharing test is unsupported on Wayland";
+    }
 
     // prepare separate rendering threads
     constexpr int nrThreads = 4;
@@ -77,5 +81,6 @@ TEST(GLBaseTest, ContextSharing) {
 
     glfwTerminate();
 }
+
 }
 
