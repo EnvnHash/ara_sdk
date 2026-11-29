@@ -68,7 +68,7 @@ void PaintImage::initPaintShader() {
                 float edge = clamp((1.0 - brush.hardness), 0.0001, 1.0);
                 float maskAlpha = 1.0;
                 if (bool(masked)) {
-                    maskAlpha = texture(maskTex, texCoord).a;
+                    maskAlpha = texture(maskTex, texCoord * 0.5 + 0.5).r;
                     if (maskAlpha == 0.0) {
                         discard;
                     }
@@ -77,7 +77,8 @@ void PaintImage::initPaintShader() {
                 if (falloff == 0.0) {
                     discard;
                 }
-                fragColor = vec4(brush.color.rgb, brush.opacity * falloff * brush.color.a * maskAlpha);
+                vec4 color = brush.color * maskAlpha;
+                fragColor = vec4(color.rgb, brush.opacity * falloff * color.a);
             }
         );
 
@@ -297,10 +298,12 @@ bool PaintImage::maskDrawFunc(const uint32_t& objId) {
     m_drawMaskShdr->setUniform2fv("size", &getSize()[0]);
     m_drawMaskShdr->setUniform1i("tex", 0);
     m_drawMaskShdr->setUniform2f("texelSize", 1.f / m_maskTexCpu->getWidthF(), 1.f / m_maskTexCpu->getHeightF());      // 1.0 / textureSize(tex, 0)
-    m_drawMaskShdr->setUniform1f("u_time", glfwGetTime());
     m_drawMaskShdr->setUniform1f("u_thickness", 1.f);
     m_drawMaskShdr->setUniform1f("u_dashSize", 8.f);
     m_drawMaskShdr->setUniform1f("u_speed", 20.f);
+#ifdef ARA_USE_GLFW
+    m_drawMaskShdr->setUniform1f("u_time", glfwGetTime());
+#endif
 
     glBindVertexArray(*getSharedRes()->nullVao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -382,23 +385,29 @@ void PaintImage::mouseUp(hidData& data) {
     } else if (m_paintMode == mode::mask) {
         auto col = pickColor(data.mousePosNodeRel);
         colorSelect(data.mousePosNodeRel, col, m_selTolerance);
+        m_drawMasked = true;
     } else if (data.dragging) {
         saveState();
     }
 }
 
 void PaintImage::mouseIn(hidData& data) {
+    LOG << "mouseIn";
     Image::mouseIn(data);
     setCursor();
 }
 
 void PaintImage::mouseOut(hidData& data) {
+    LOG << "mouseOut";
     Image::mouseIn(data);
     resetCursor();
 }
 
 void PaintImage::paint(const vec2& mousePos) {
     if (!(m_tex || m_texId) || !m_paintShader || !m_sharedRes || m_locked) {
+        return;
+    }
+    if (m_drawMasked && !m_maskTexCpu) {
         return;
     }
 
@@ -434,11 +443,7 @@ void PaintImage::paint(const vec2& mousePos) {
     m_paintShader->setUniform1i("masked", m_drawMasked);
     m_paintShader->setUniform1i("maskTex", 0);
 
-    if (m_useGpuColSel) {
-        if (m_maskTex[m_maskSeedReadIdx]) {
-            m_maskTex[m_maskSeedReadIdx]->bind(0);
-        }
-    } else {
+    if (m_drawMasked) {
         m_maskTexCpu->bind(0);
     }
 
@@ -860,6 +865,7 @@ void PaintImage::resetCursor() {
         glfwDestroyCursor(m_cursor);
         m_cursor = nullptr;
     }
+    getSharedRes()->winHandle->setMouseCursor(WinMouseIcon::arrow);
 #endif
 }
 

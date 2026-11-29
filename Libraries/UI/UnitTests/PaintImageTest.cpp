@@ -272,6 +272,26 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
     }, 300, 300);
 }
 
+TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
+    appBody([&](const UIApplication &app) {
+        auto& img = addImageBase(app);
+        img.setImg((filesystem::current_path() / "white.png").string(), 1);
+        auto brush = getStdBrush();
+        brush.color = glm::vec4(1.f);
+        img.setBrush(brush);
+        img.setMode(PaintImage::mode::subtract);
+        img.setMasking(true);
+
+        iterate(app);
+        simulateMouseClick(app, 150, 150);
+    }, [&](const UIApplication &app) {
+        const auto center = getPixels(150, 150, 1, 1);
+        EXPECT_EQ(center[0], 255);
+        EXPECT_EQ(center[1], 255);
+        EXPECT_EQ(center[2], 255);
+    }, 300, 300);
+}
+
 TEST(UITest, PaintImageColorSelectFillsConnectedRegion) {
     const auto outputPath = filesystem::current_path() / "test_out.png";
     std::filesystem::remove(outputPath);
