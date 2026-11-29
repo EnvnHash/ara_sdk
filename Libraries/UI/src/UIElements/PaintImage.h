@@ -32,6 +32,11 @@ public:
     void init() override;
     virtual void initPaintShader();
     void initColorMaskShader();
+    void initDrawMaskShader();
+
+    bool draw(uint32_t& objId) override;
+    bool drawIndirect(uint32_t& objId) override;
+    virtual bool maskDrawFunc(const uint32_t& objId);
 
     void mouseDown(hidData& data) override;
     void mouseDrag(hidData& data) override;
@@ -73,8 +78,6 @@ public:
     void restoreFile(const std::filesystem::path &filename);
 
 protected:
-    static float color_distance(glm::u8vec4 c1, glm::u8vec4 c2) noexcept;
-    static uint8_t evaluate_pixel(glm::u8vec4 target, glm::u8vec4 current, const WandOptions& opts) noexcept;
     static std::span<const glm::u8vec4> as_rgba_span(const std::vector<uint8_t>& buffer) noexcept {
         assert(buffer.size() % sizeof(glm::u8vec4) == 0 && "Buffer size must be a multiple of 4 bytes");
         return {
@@ -82,7 +85,8 @@ protected:
         };
     }
 
-
+    static float color_distance(glm::u8vec4 c1, glm::u8vec4 c2) noexcept;
+    static uint8_t evaluate_pixel(glm::u8vec4 target, glm::u8vec4 current, const WandOptions& opts) noexcept;
     std::optional<glm::ivec2> getMousePosInTexPixSpace(const Texture* tex, const glm::vec2& mousePos);
     virtual void initFbo();
     void initMaskTex();
@@ -96,6 +100,7 @@ protected:
     Shaders*                                        m_paintShader = nullptr;
     Shaders*                                        m_colMaskPropagateShdr = nullptr;
     Shaders*                                        m_colMaskIndirUpdtShdr = nullptr;
+    Shaders*                                        m_drawMaskShdr = nullptr;
     UniformBlock                                    m_brushBlock{};
     float                                           m_scaledBrush{};
     float                                           m_selTolerance=0.8f;
@@ -109,6 +114,7 @@ protected:
     std::filesystem::path                           m_backupPath;
     glm::vec4                                       m_pickColor{0.f};
     std::array<std::shared_ptr<Texture>, 2>         m_maskTex;
+    std::shared_ptr<Texture>                        m_maskTexCpu;
     bool                                            m_drawMasked = false;
 
     GLuint                                          m_atomicBuffer = 0;

@@ -24,6 +24,7 @@ void PaintImage::init() {
     if (m_sharedRes && m_sharedRes->shCol) {
         initPaintShader();
         initColorMaskShader();
+        initDrawMaskShader();
     }
 
     initFbo();
@@ -179,6 +180,68 @@ void PaintImage::initColorMaskShader() {
     m_colMaskIndirUpdtShdr = m_shCol->add("PaintImageColMaskUpdtIndirShdr", src);
 }
 
+void PaintImage::initDrawMaskShader() {
+    const auto vert = ShaderCollector::getShaderHeader() + STRINGIFY(
+        layout(location = 0) in vec3 position;
+        uniform mat4 m_pvm;\n
+        uniform vec2 size;\n
+        out vec2 texCoord;
+        void main() {
+            const vec2[4] quadVertices = vec2[4](vec2(0., 0.), vec2(1., 0.), vec2(0., 1.), vec2(1., 1.));
+            texCoord = quadVertices[gl_VertexID];
+            texCoord.y = 1.0 - texCoord.y;
+            gl_Position = m_pvm * vec4(quadVertices[gl_VertexID] * size, 0.0, 1.0);
+        }
+    );
+
+    const auto frag = ShaderCollector::getShaderHeader() + STRINGIFY(
+        in vec2 texCoord;
+
+        uniform sampler2D tex;      // GL_R8 mask texture
+        uniform vec2 texelSize;      // 1.0 / textureSize(tex, 0)
+        uniform float u_time;          // Elapsed time in seconds for animation
+        uniform float u_thickness;     // Outline thickness in pixels (e.g., 1.5)
+        uniform float u_dashSize;      // Length of each dash in pixels (e.g., 8.0)
+        uniform float u_speed;         // Animation speed (e.g., 20.0)
+
+        out vec4 FragColor;
+
+        void main() {
+            float center = texture(tex, texCoord).r;
+
+            // 1. Sample neighboring pixels to detect the edge
+            vec2 offset = texelSize * u_thickness;
+            float top    = texture(tex, texCoord + vec2(0.0,  offset.y)).r;
+            float bottom = texture(tex, texCoord + vec2(0.0, -offset.y)).r;
+            float left   = texture(tex, texCoord + vec2(-offset.x, 0.0)).r;
+            float right  = texture(tex, texCoord + vec2( offset.x, 0.0)).r;
+
+            // Compute gradient magnitude (Sobel-like edge detection)
+            float dx = right - left;
+            float dy = top - bottom;
+            float edge = clamp(length(vec2(dx, dy)) * 2.0, 0.0, 1.0);
+
+            // Discard non-edge pixels so the underlying scene remains visible
+            if (edge < 0.1) {
+                discard;
+            }
+
+            // 2. Create the rotating/marching black-and-white dash pattern
+            // Using (gl_FragCoord.x + gl_FragCoord.y) creates 45-degree stripes that
+            // animate smoothly across both horizontal and vertical boundaries.
+            float pos = (gl_FragCoord.x + gl_FragCoord.y) + (u_time * u_speed);
+
+            // Create a crisp, anti-aliased square wave (0.0 = black, 1.0 = white)
+            float wave = sin(pos * 3.14159265 / u_dashSize);
+            float dash = smoothstep(-0.1, 0.1, wave);
+
+            FragColor = vec4(vec3(dash), edge);
+        }
+    );
+
+    m_drawMaskShdr = m_shCol->add("PaintImageDrawMaskShdr", vert, frag);
+}
+
 void PaintImage::initFbo() {
     if (!m_fbo) {
         m_fbo = std::make_unique<FBO>();
@@ -196,6 +259,48 @@ void PaintImage::loadImg(const bool forceReload) {
     Image::loadImg(forceReload);
     m_ownedTex = std::make_shared<Texture>(*m_tex);
     initFbo();
+}
+
+bool PaintImage::draw(uint32_t& objId) {
+    Image::draw(objId);
+    return maskDrawFunc(objId);
+}
+
+bool PaintImage::drawIndirect(uint32_t& objId) {
+    Image::drawIndirect(objId);
+    if (getSharedRes() && getSharedRes()->drawMan) {
+        getSharedRes()->drawMan->pushFunc([this, objId] {
+            maskDrawFunc(objId);
+        });
+    }
+
+    return false;
+}
+
+bool PaintImage::maskDrawFunc(const uint32_t& objId) {
+    // in case there is a mask, draw it
+    if (!m_drawMaskShdr || !m_maskTexCpu) {
+        return false;
+    }
+
+    m_maskTexCpu->bind(0);
+
+    m_drawMaskShdr->begin();
+    m_drawMaskShdr->setUniformMatrix4fv("m_pvm", getMVPMatPtr());
+    m_drawMaskShdr->setUniform2fv("size", &getSize()[0]);
+    m_drawMaskShdr->setUniform1i("tex", 0);
+    m_drawMaskShdr->setUniform2f("texelSize", 1.f / m_maskTexCpu->getWidthF(), 1.f / m_maskTexCpu->getHeightF());      // 1.0 / textureSize(tex, 0)
+    m_drawMaskShdr->setUniform1f("u_time", glfwGetTime());
+    m_drawMaskShdr->setUniform1f("u_thickness", 1.f);
+    m_drawMaskShdr->setUniform1f("u_dashSize", 8.f);
+    m_drawMaskShdr->setUniform1f("u_speed", 20.f);
+
+    glBindVertexArray(*getSharedRes()->nullVao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    getSharedRes()->reqRedraw();
+
+    return false;  // don't count up objId
 }
 
 void PaintImage::setSharedTexture(const std::shared_ptr<Texture>& tex) {
@@ -219,21 +324,29 @@ void PaintImage::initMaskTex() {
         return;
     }
 
-    if (!m_maskTex[0]) {
-        for (auto& it : m_maskTex) {
-            it = std::make_shared<Texture>();
-            it->setGlbase(getSharedRes()->glbase);
-            it->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8UI, GL_RED_INTEGER, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
-            it->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
-            it->clear();
+    if (m_useGpuColSel) {
+        if (!m_maskTex[0]) {
+            for (auto& it : m_maskTex) {
+                it = std::make_shared<Texture>();
+                it->setGlbase(getSharedRes()->glbase);
+                it->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8UI, GL_RED_INTEGER, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
+                it->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
+                it->clear();
+            }
+
+            glCreateBuffers(1, &m_atomicBuffer);
+            constexpr GLuint zero = 0;
+            glNamedBufferStorage(m_atomicBuffer, sizeof(GLuint), &zero, GL_DYNAMIC_STORAGE_BIT);
+
+            glCreateBuffers(1, &m_indirectBuffer);
+            glNamedBufferStorage(m_indirectBuffer, sizeof(DispatchIndirectCommand), nullptr, GL_DYNAMIC_STORAGE_BIT);
         }
-
-        glCreateBuffers(1, &m_atomicBuffer);
-        constexpr GLuint zero = 0;
-        glNamedBufferStorage(m_atomicBuffer, sizeof(GLuint), &zero, GL_DYNAMIC_STORAGE_BIT);
-
-        glCreateBuffers(1, &m_indirectBuffer);
-        glNamedBufferStorage(m_indirectBuffer, sizeof(DispatchIndirectCommand), nullptr, GL_DYNAMIC_STORAGE_BIT);
+    } else {
+        m_maskTexCpu = std::make_shared<Texture>();
+        m_maskTexCpu->setGlbase(getSharedRes()->glbase);
+        m_maskTexCpu->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
+        m_maskTexCpu->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
+        m_maskTexCpu->clear();
     }
 }
 
@@ -261,7 +374,6 @@ void PaintImage::mouseUp(hidData& data) {
         pickColor(data.mousePosNodeRel);
     } else if (m_paintMode == mode::mask) {
         auto col = pickColor(data.mousePosNodeRel);
-        LOG << "sel col " << glm::to_string(col);
         colorSelect(data.mousePosNodeRel, col, m_selTolerance);
     } else if (data.dragging) {
         saveState();
@@ -313,9 +425,14 @@ void PaintImage::paint(const vec2& mousePos) {
     m_paintShader->setUniform4f("limits", transPos[1].x, transPos[1].y, transPos[2].x, transPos[2].y);
 
     m_paintShader->setUniform1i("masked", m_drawMasked);
-    if (m_maskTex[m_maskSeedReadIdx]) {
-        m_maskTex[m_maskSeedReadIdx]->bind(0);
-        m_paintShader->setUniform1i("maskTex", 0);
+    m_paintShader->setUniform1i("maskTex", 0);
+
+    if (m_useGpuColSel) {
+        if (m_maskTex[m_maskSeedReadIdx]) {
+            m_maskTex[m_maskSeedReadIdx]->bind(0);
+        }
+    } else {
+        m_maskTexCpu->bind(0);
     }
 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -608,7 +725,6 @@ float PaintImage::color_distance(const u8vec4 c1, const u8vec4 c2) noexcept {
     return glm::distance(rgb1, rgb2) * inv_sqrt3;
 }
 
-
 // Calculates mask opacity (0-255) for a pixel given its distance to target
 uint8_t PaintImage::evaluate_pixel(const u8vec4 target, const u8vec4 current, const WandOptions& opts) noexcept {
     const float dist = color_distance(target, current);
@@ -635,6 +751,9 @@ void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tol
         .contiguous = true,
         .anti_alias = true,
     };
+    setMasking(true);
+
+    LOG << "opts.tolerance: " << opts.tolerance;
 
     const auto tex = getTexture();
     if (!tex) {
@@ -648,9 +767,8 @@ void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tol
 
     const auto seed = mp.value();
     const auto image_size = ivec2{m_fbo->getWidth(), m_fbo->getHeight()};
-    const auto width = static_cast<size_t>(image_size.x);
-    const auto height = static_cast<size_t>(image_size.y);
-
+    const auto width = image_size.x;
+    const auto height = image_size.y;
     const size_t total_pixels = width * height;
     std::vector<uint8_t> bits(total_pixels * 4);
     glBindTexture(GL_TEXTURE_2D, m_fbo->getColorImg());
@@ -680,8 +798,7 @@ void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tol
             return;
         }
         visited[index] = 1;
-        const auto alpha = evaluate_pixel(target_color, pixels[index], opts);
-        if (alpha > 0) {
+        if (const auto alpha = evaluate_pixel(target_color, pixels[index], opts); alpha > 0) {
             mask[index] = alpha;
             stack.push_back(index);
         }
@@ -697,18 +814,19 @@ void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tol
         if (x > 0) {
             add_if_valid(index - 1);
         }
-        if (static_cast<size_t>(x + 1) < width) {
+        if (x + 1 < width) {
             add_if_valid(index + 1);
         }
         if (y > 0) {
             add_if_valid(index - width);
         }
-        if (static_cast<size_t>(y + 1) < height) {
+        if (y + 1 < height) {
             add_if_valid(index + width);
         }
     }
 
-    FreeImage::Save("test_out.png", FIF_PNG, m_fbo->getWidth(), m_fbo->getHeight(), 1, mask.data());
+    m_maskTexCpu->upload(mask.data());
+    getSharedRes()->reqRedraw();
 }
 
 void PaintImage::setCursor() {
