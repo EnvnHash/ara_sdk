@@ -28,15 +28,13 @@ namespace ara::GLBaseUnitTest::ThreadedWindow {
 
                 {
                     ShaderCollector shCol;  // create a ShaderCollector
-                    unique_ptr<Quad> quad;
-                    Shaders *colShader;
 
-                    quad = make_unique<Quad>(QuadInitParams{.color = { 1.f, 0.f, 0.f, 1.f} });  // create a Quad, standard width and height (normalized into -1|1), static red
-                    colShader = shCol.getStdCol(); // get a simple standard color shader
+                    const unique_ptr<Quad> quad = make_unique<Quad>(QuadInitParams{.color = {1.f, 0.f, 0.f, 1.f}});  // create a Quad, standard width and height (normalized into -1|1), static red
+                    Shaders *colShader = shCol.getStdCol(); // get a simple standard color shader
 
                     // set some OpenGL parameters
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);                    // clear the screen
-                    glViewport(0, 0, (GLsizei) windows[i].getWidth(), (GLsizei) windows[i].getHeight());    // set the drawable arean
+                    glViewport(0, 0, static_cast<GLsizei>(windows[i].getWidth()), static_cast<GLsizei>(windows[i].getHeight()));    // set the drawable arean
 
                     colShader->begin();                     // bind the shader
                     colShader->setIdentMatrix4fv("m_pvm");  // set the model-view-projection matrix to an indent matrix

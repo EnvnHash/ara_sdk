@@ -116,8 +116,6 @@ void DemoView_PaintImage::init() {
     colSel.setToggleCb([this](const bool val) {
         if (m_paintImage) {
             m_paintImage->setMode(val ? PaintImage::mode::mask : PaintImage::mode::add);
-            m_paintImage->setCursor();
-            m_paintImage->setShowMask(true);
             getSharedRes()->reqRedraw();
         }
     });
@@ -131,6 +129,7 @@ void DemoView_PaintImage::init() {
     });
     toleranceSlider.setLabel("Toler");
     toleranceSlider.setProp(m_tolProp);
+    m_paintImage->setTolerance(m_tolProp());
 
     // listen for changes. when listening like this, the listener must be unregistered before his destructor is called
     m_tolProp.onPostChange([this] {

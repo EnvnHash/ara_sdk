@@ -23,7 +23,6 @@ void PaintImage::init() {
 
     if (m_sharedRes && m_sharedRes->shCol) {
         initPaintShader();
-        initColorMaskShader();
         initDrawMaskShader();
     }
 
@@ -55,16 +54,21 @@ void PaintImage::initPaintShader() {
             };
             uniform vec2 pos;
             uniform vec4 limits;
+            uniform vec2 texSize;
             uniform int masked;
             uniform sampler2D maskTex;
             layout(std140) uniform BrushBlock {
                 Brush brush;
             };
             void main() {
-                if (texCoord.x < limits.x || texCoord.x > limits.z || texCoord.y > limits.y || texCoord.y < limits.w) {
+                vec2 tc = (texCoord - pos);
+                tc.y *= texSize.y / texSize.x;
+                tc += pos;
+                if (tc.x < limits.x || tc.x > limits.z || tc.y > limits.y || tc.y < limits.w) {
                     discard;
                 }
-                float dist = distance(texCoord, pos);
+
+                float dist = distance(tc, pos);
                 float edge = clamp((1.0 - brush.hardness), 0.0001, 1.0);
                 float maskAlpha = 1.0;
                 if (bool(masked)) {
@@ -92,93 +96,6 @@ void PaintImage::initPaintShader() {
             m_brushBlock.addVarName("brush.color", &m_brush.color, GL_FLOAT_VEC4);
             m_brushBlock.addVarName("brush.opacity", &m_brush.opacity, GL_FLOAT);
         }
-}
-
-void PaintImage::initColorMaskShader() {
-    constexpr auto wandPropagate = STRINGIFY(
-        layout(local_size_x = 16, local_size_y = 16) in;
-
-        layout(rgba8, binding = 0) readonly uniform image2D uSourceImg;
-        layout(r8ui, binding = 1) readonly uniform uimage2D uMaskIn;
-        layout(r8ui, binding = 2) writeonly uniform uimage2D uMaskOut;
-
-        layout(binding = 0, offset = 0) uniform atomic_uint uChangedCount;
-
-        layout(location = 0) uniform vec4 uTargetColor;
-        layout(location = 1) uniform float uTolerance;
-        layout(location = 2) uniform int uEightWay;
-
-        void main() {
-         ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
-         ivec2 size = imageSize(uSourceImg);
-         if (pos.x >= size.x || pos.y >= size.y) return;
-
-         uint state = imageLoad(uMaskIn, pos).r;
-         // State 1 = Selected, State 2 = Rejected
-         if (state != 0u) {
-             imageStore(uMaskOut, pos, uvec4(state, 0, 0, 0));
-             return;
-         }
-
-         // Check color distance
-         vec4 col = imageLoad(uSourceImg, pos);
-         if (distance(col.rgb, uTargetColor.rgb) > uTolerance) {
-             imageStore(uMaskOut, pos, uvec4(2u, 0, 0, 0)); // Mark rejected permanently
-             return;
-         }
-
-         // Check 4-way or 8-way neighbors
-         const ivec2 offsets[8] = ivec2[](
-             ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1),
-             ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 1)
-         );
-         int count = uEightWay == 1 ? 8 : 4;
-
-         for (int i = 0; i < count; ++i) {
-             ivec2 nPos = pos + offsets[i];
-             if (nPos.x >= 0 && nPos.y >= 0 && nPos.x < size.x && nPos.y < size.y) {
-                 if (imageLoad(uMaskIn, nPos).r == 1u) {
-                     imageStore(uMaskOut, pos, uvec4(1u, 0, 0, 0));
-                     atomicCounterIncrement(uChangedCount);
-                     return;
-                 }
-             }
-         }
-
-         imageStore(uMaskOut, pos, uvec4(0u, 0, 0, 0));
-    });
-
-    auto src = ShaderCollector::getShaderHeader() + wandPropagate;
-    m_colMaskPropagateShdr = m_shCol->add("PaintImageColMaskShdr", src);
-
-    constexpr auto updtIndir = STRINGIFY(
-        layout(local_size_x = 1) in;
-        layout(binding = 0, offset = 0) uniform atomic_uint uChangedCount;
-        layout(std430, binding = 0) writeonly buffer IndirectCmd {
-            uint num_groups_x;
-            uint num_groups_y;
-            uint num_groups_z;
-        };
-
-        layout(location = 0) uniform uvec2 uDispatchGroups;
-
-        void main() {
-            uint changed = atomicCounterExchange(uChangedCount, 0u);
-            if (changed > 0u) {
-                num_groups_x = uDispatchGroups.x;
-                num_groups_y = uDispatchGroups.y;
-                num_groups_z = 1u;
-            } else {
-                // Setting any group count to 0 turns future indirect dispatches into hardware no-ops
-                num_groups_x = 0u;
-                num_groups_y = 0u;
-                num_groups_z = 0u;
-            }
-        }
-    );
-
-    src = ShaderCollector::getShaderHeader() + updtIndir;
-    m_colMaskIndirUpdtShdr = m_shCol->add("PaintImageColMaskUpdtIndirShdr", src);
 }
 
 void PaintImage::initDrawMaskShader() {
@@ -287,17 +204,17 @@ bool PaintImage::drawIndirect(uint32_t& objId) {
 
 bool PaintImage::maskDrawFunc(const uint32_t& objId) {
     // in case there is a mask, draw it
-    if (!m_drawMaskShdr || !m_maskTexCpu) {
+    if (!m_drawMaskShdr || !m_maskTex) {
         return false;
     }
 
-    m_maskTexCpu->bind(0);
+    m_maskTex->bind(0);
 
     m_drawMaskShdr->begin();
     m_drawMaskShdr->setUniformMatrix4fv("m_pvm", getMVPMatPtr());
     m_drawMaskShdr->setUniform2fv("size", &getSize()[0]);
     m_drawMaskShdr->setUniform1i("tex", 0);
-    m_drawMaskShdr->setUniform2f("texelSize", 1.f / m_maskTexCpu->getWidthF(), 1.f / m_maskTexCpu->getHeightF());      // 1.0 / textureSize(tex, 0)
+    m_drawMaskShdr->setUniform2f("texelSize", 1.f / m_maskTex->getWidthF(), 1.f / m_maskTex->getHeightF());      // 1.0 / textureSize(tex, 0)
     m_drawMaskShdr->setUniform1f("u_thickness", 1.f);
     m_drawMaskShdr->setUniform1f("u_dashSize", 8.f);
     m_drawMaskShdr->setUniform1f("u_speed", 20.f);
@@ -334,30 +251,11 @@ void PaintImage::initMaskTex() {
         return;
     }
 
-    if (m_useGpuColSel) {
-        if (!m_maskTex[0]) {
-            for (auto& it : m_maskTex) {
-                it = std::make_shared<Texture>();
-                it->setGlbase(getSharedRes()->glbase);
-                it->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8UI, GL_RED_INTEGER, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
-                it->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
-                it->clear();
-            }
-
-            glCreateBuffers(1, &m_atomicBuffer);
-            constexpr GLuint zero = 0;
-            glNamedBufferStorage(m_atomicBuffer, sizeof(GLuint), &zero, GL_DYNAMIC_STORAGE_BIT);
-
-            glCreateBuffers(1, &m_indirectBuffer);
-            glNamedBufferStorage(m_indirectBuffer, sizeof(DispatchIndirectCommand), nullptr, GL_DYNAMIC_STORAGE_BIT);
-        }
-    } else {
-        m_maskTexCpu = std::make_shared<Texture>();
-        m_maskTexCpu->setGlbase(getSharedRes()->glbase);
-        m_maskTexCpu->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
-        m_maskTexCpu->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
-        m_maskTexCpu->clear();
-    }
+    m_maskTex = std::make_shared<Texture>();
+    m_maskTex->setGlbase(getSharedRes()->glbase);
+    m_maskTex->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
+    m_maskTex->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
+    m_maskTex->clear();
 }
 
 void PaintImage::mouseDown(hidData& data) {
@@ -392,13 +290,11 @@ void PaintImage::mouseUp(hidData& data) {
 }
 
 void PaintImage::mouseIn(hidData& data) {
-    LOG << "mouseIn";
     Image::mouseIn(data);
     setCursor();
 }
 
 void PaintImage::mouseOut(hidData& data) {
-    LOG << "mouseOut";
     Image::mouseOut(data);
     resetCursor();
 }
@@ -407,7 +303,7 @@ void PaintImage::paint(const vec2& mousePos) {
     if (!(m_tex || m_texId) || !m_paintShader || !m_sharedRes || m_locked) {
         return;
     }
-    if (m_drawMasked && !m_maskTexCpu) {
+    if (m_drawMasked && !m_maskTex) {
         return;
     }
 
@@ -424,7 +320,8 @@ void PaintImage::paint(const vec2& mousePos) {
     const vec2 fboSize{ static_cast<float>(m_fbo->getWidth()), static_cast<float>(m_fbo->getHeight()) };
 
     // Set uniform block
-    m_scaledBrush = m_brush.size * 2.f / fboSize.x;
+    const float textureToNodeScale = m_size.x > 0.f ? fboSize.x / m_size.x : 1.f;
+    m_scaledBrush = m_brush.size * textureToNodeScale * 2.f / fboSize.x;
     m_brushBlock.update();
     m_brushBlock.bind();
 
@@ -439,12 +336,12 @@ void PaintImage::paint(const vec2& mousePos) {
 
     m_paintShader->setUniform2f("pos", transPos[0].x, transPos[0].y);
     m_paintShader->setUniform4f("limits", transPos[1].x, transPos[1].y, transPos[2].x, transPos[2].y);
-
+    m_paintShader->setUniform2f("texSize", static_cast<float>(m_tex->getWidth()), static_cast<float>(m_tex->getHeight()));
     m_paintShader->setUniform1i("masked", m_drawMasked);
     m_paintShader->setUniform1i("maskTex", 0);
 
     if (m_drawMasked) {
-        m_maskTexCpu->bind(0);
+        m_maskTex->bind(0);
     }
 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -604,7 +501,7 @@ vec4 PaintImage::pickColor(const vec2& mousePos) {
     // Create a temporary FBO to read from the texture
     FBO readFbo;
     readFbo.setGlbase(getSharedRes()->glbase);
-    readFbo.fromTex(tex->getId(), tex->getWidthF(),  tex->getHeightF(), GL_RGBA8, 1, GL_NEAREST, GL_NEAREST);
+    readFbo.fromTex(tex->getId(), static_cast<int32_t>(tex->getWidth()), static_cast<int32_t>(tex->getHeight()), GL_RGBA8, 1, GL_NEAREST, GL_NEAREST);
     readFbo.bind();
 
     // Read the pixel color using glReadPixels
@@ -621,110 +518,6 @@ vec4 PaintImage::pickColor(const vec2& mousePos) {
     );
 
     return m_pickColor;
-}
-
-void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance) {
-    if (m_useGpuColSel) {
-        colorSelectGPU(mousePos, col, tolerance);
-    } else {
-        colorSelectCPU(mousePos, col, tolerance);
-    }
-}
-
-void PaintImage::colorSelectGPU(const vec2& mousePos, vec4& col, const float tolerance) {
-    postGLError();
-
-    const auto tex = getTexture();
-    if (!tex) {
-        return;
-    }
-
-    const auto mp = getMousePosInTexPixSpace(tex, mousePos);
-    if (mp == std::nullopt) {
-        return;
-    }
-
-    LOG << "mp " << glm::to_string(mp.value()) << " col " << glm::to_string(col);
-    setMasking(true);
-
-    constexpr GLuint zero = 0;
-    constexpr GLuint one = 1;
-
-    // Clear masks to 0 and seed the clicked pixel to 1
-    glClearTexImage(m_maskTex[0]->getId(), 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &zero);
-    glClearTexImage(m_maskTex[1]->getId(), 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &zero);
-    glTextureSubImage2D(m_maskTex[0]->getId(), 0, mp.value().x, mp.value().y, 1, 1, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &one);
-
-    // Initialize indirect buffer with full dispatch dimensions
-    const GLuint groupsX = (tex->getWidth() + 15) / 16;
-    const GLuint groupsY = (tex->getHeight() + 15) / 16;
-    const DispatchIndirectCommand initCmd{ groupsX, groupsY, 1 };
-    glNamedBufferSubData(m_indirectBuffer, 0, sizeof(initCmd), &initCmd);
-    glNamedBufferSubData(m_atomicBuffer, 0, sizeof(GLuint), &zero);
-
-    // Bind static resources
-    glBindImageTexture(0, tex->getId(), 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA8);
-    glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 0, m_atomicBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_indirectBuffer);
-    glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, m_indirectBuffer);
-
-
-    m_colMaskIndirUpdtShdr->begin();
-    m_colMaskIndirUpdtShdr->bindProgramPipeline();
-    m_colMaskIndirUpdtShdr->setUniform2ui("uDispatchGroups", groupsX, groupsY);
-
-    m_colMaskPropagateShdr->begin();
-    m_colMaskPropagateShdr->bindProgramPipeline();
-    m_colMaskPropagateShdr->setUniform1f("uTolerance", tolerance);
-    m_colMaskPropagateShdr->setUniform4fv("uTargetColor", &col[0]);
-    m_colMaskPropagateShdr->setUniform1i("uEightWay", 0);
-
-    int readIdx = 0;
-    // Max iterations bounded by worst-case Manhattan/Chebyshev path (e.g., width + height)
-    // In practice, batches of 64-256 dispatches take < 0.2ms on modern GPUs
-    const int maxIterations = tex->getWidth() + tex->getHeight();
-
-    for (int i = 0; i < maxIterations; ++i) {
-        const int writeIdx = 1 - readIdx;
-
-        LOG << i;
-        m_colMaskPropagateShdr->begin();
-        m_colMaskPropagateShdr->bindProgramPipeline();
-
-        glBindImageTexture(1, m_maskTex[readIdx]->getId(), 0, GL_FALSE, 0, GL_READ_ONLY, GL_R8UI);
-        glBindImageTexture(2, m_maskTex[writeIdx]->getId(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_R8UI);
-        glDispatchComputeIndirect(0);
-
-        glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_ATOMIC_COUNTER_BARRIER_BIT);
-
-        // 2. Update indirect command & reset atomic counter on GPU
-        m_colMaskIndirUpdtShdr->begin();
-        m_colMaskIndirUpdtShdr->bindProgramPipeline();
-        glDispatchCompute(1, 1, 1);
-
-        glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_ATOMIC_COUNTER_BARRIER_BIT);
-
-        readIdx = writeIdx;
-    }
-
-    m_maskSeedReadIdx = readIdx;
-
-    Shaders::unbindProgramPipeline();
-    Shaders::end();
-
-    postGLError();
-
-    m_maskTex[m_maskSeedReadIdx]->saveTexToFile2D("mask.png", FIF_PNG,  m_maskTex[m_maskSeedReadIdx]->getWidth(), m_maskTex[m_maskSeedReadIdx]->getHeight(), GL_R8UI, m_maskTex[m_maskSeedReadIdx]->getId());
-
-    postGLError();
-
-
-    /*
-    if (m_showMask && m_maskUiImg) {
-        LOG << "id: " << m_maskTex[m_maskSeedReadIdx]->getId() << " W:" << m_maskTex[m_maskSeedReadIdx]->getWidth() << " H:" << m_maskTex[m_maskSeedReadIdx]->getHeight();
-        m_maskUiImg->setTexId(m_maskTex[m_maskSeedReadIdx]->getId(), m_maskTex[m_maskSeedReadIdx]->getWidth(), m_maskTex[m_maskSeedReadIdx]->getHeight(), 8);
-        getSharedRes()->reqRedraw();
-    }*/
 }
 
 float PaintImage::color_distance(const u8vec4 c1, const u8vec4 c2) noexcept {
@@ -753,7 +546,7 @@ uint8_t PaintImage::evaluate_pixel(const u8vec4 target, const u8vec4 current, co
     return static_cast<uint8_t>(glm::round(alpha * 255.0f));
 }
 
-void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tolerance) {
+void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance) {
     if (!m_fbo) {
         return;
     }
@@ -837,7 +630,7 @@ void PaintImage::colorSelectCPU(const vec2& mousePos, vec4& col, const float tol
         }
     }
 
-    m_maskTexCpu->upload(mask.data());
+    m_maskTex->upload(mask.data());
     getSharedRes()->reqRedraw();
 }
 
@@ -854,14 +647,13 @@ void PaintImage::setCursor() {
 void PaintImage::setCircleCursor() {
 #ifdef ARA_USE_GLFW
     const auto glfwWin = getWindow()->getWinHandle();
+    resetCursor();
     auto* cursor = GLFWWindow::createCircularMouseCursor(static_cast<int>(m_brush.size * getParentContentScale().x), {0.7f, 0.7f, 0.7f, 0.6f});
     if (!cursor) {
+        LOGE << "quit setCircleCursor";
         return;
     }
     glfwSetCursor(static_cast<GLFWwindow*>(glfwWin->getWin()), cursor);
-    if (m_cursor) {
-        glfwDestroyCursor(m_cursor);
-    }
     m_cursor = cursor;
 #endif
 }
@@ -885,15 +677,10 @@ void PaintImage::setShowMask(const bool& val) {
                 .size = vec2{1.f, 1.f}
             });
         }
-        if (m_maskTex[m_maskSeedReadIdx]) {
-            m_maskUiImg->setTexId(m_maskTex[m_maskSeedReadIdx]->getId(), m_maskTex[m_maskSeedReadIdx]->getWidth(), m_maskTex[m_maskSeedReadIdx]->getHeight(), 8);
+        if (m_maskTex) {
+            m_maskUiImg->setTexId(m_maskTex->getId(), m_maskTex->getWidth(), m_maskTex->getHeight(), 8);
         }
     }
-}
-
-PaintImage::~PaintImage() {
-    glDeleteBuffers(1, &m_atomicBuffer);
-    glDeleteBuffers(1, &m_indirectBuffer);
 }
 
 } // namespace ara

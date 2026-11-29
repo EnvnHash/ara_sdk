@@ -27,11 +27,9 @@ public:
     };
 
     PaintImage();
-    ~PaintImage() override;
 
     void init() override;
     virtual void initPaintShader();
-    void initColorMaskShader();
     void initDrawMaskShader();
 
     bool draw(uint32_t& objId) override;
@@ -67,8 +65,6 @@ public:
     void setCursor();
 
     void                    colorSelect(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
-    void                    colorSelectGPU(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
-    void                    colorSelectCPU(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
     glm::vec4               pickColor(const glm::vec2& mousePos);
     [[nodiscard]] glm::vec4 getPickColor() const { return m_pickColor; }
     void                    saveToFile(const std::filesystem::path &filename) const;
@@ -98,8 +94,6 @@ protected:
     std::unique_ptr<FBO>                            m_fbo;
     std::shared_ptr<Texture>                        m_ownedTex;
     Shaders*                                        m_paintShader = nullptr;
-    Shaders*                                        m_colMaskPropagateShdr = nullptr;
-    Shaders*                                        m_colMaskIndirUpdtShdr = nullptr;
     Shaders*                                        m_drawMaskShdr = nullptr;
     UniformBlock                                    m_brushBlock{};
     float                                           m_scaledBrush{};
@@ -107,20 +101,14 @@ protected:
     bool                                            m_locked{};
     bool                                            m_showMask{};
     Image*                                          m_maskUiImg{};
-    int32_t                                         m_maskSeedReadIdx{};
     mode                                            m_paintMode = mode::add;
     std::vector<std::filesystem::path>              m_backupCopies;
     std::vector<std::filesystem::path>::iterator    m_backupCopiesIt;
     std::filesystem::path                           m_backupPath;
     glm::vec4                                       m_pickColor{0.f};
-    std::array<std::shared_ptr<Texture>, 2>         m_maskTex;
-    std::shared_ptr<Texture>                        m_maskTexCpu;
+    std::shared_ptr<Texture>                        m_maskTex;
     bool                                            m_drawMasked = false;
 
-    GLuint                                          m_atomicBuffer = 0;
-    GLuint                                          m_indirectBuffer = 0;
-
-    static constexpr bool                           m_useGpuColSel = false;
 #ifdef ARA_USE_GLFW
     GLFWcursor*                                     m_cursor{};
 #endif

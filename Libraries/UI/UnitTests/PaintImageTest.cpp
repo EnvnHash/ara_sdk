@@ -6,8 +6,7 @@
 using namespace std;
 
 namespace ara::UiUnitTest::PaintImageTests {
-
-PaintImage& addImageBase(const UIApplication &app) {
+static PaintImage& addImageBase(const UIApplication &app) {
     auto& img = app.getMainWindow()->getRootNode()->push<PaintImage>();
     img.setSize(200, 200);
     img.setAlign(align::center, valign::center);
@@ -15,13 +14,13 @@ PaintImage& addImageBase(const UIApplication &app) {
     return img;
 }
 
-PaintImage& addImage(const UIApplication &app) {
+static PaintImage& addImage(const UIApplication &app) {
     auto& img = addImageBase(app);
     img.setImg((filesystem::current_path() / "black.png").string(), 1);
     return img;
 }
 
-PaintImage::Brush getStdBrush() {
+static PaintImage::Brush getStdBrush() {
     return PaintImage::Brush {
         .size = 25.f,
         .hardness = 0.2f,
@@ -222,12 +221,12 @@ TEST(UITest, PaintImageUndoRedoSequence) {
         iterate(app);
     }, [&](const UIApplication &app) {
         // Since all operations are undone back to initial state, image at (100, 100) and (200, 200) should be black
-        auto pixels1 = getPixels(100, 100, 1, 1);
+        const auto pixels1 = getPixels(100, 100, 1, 1);
         EXPECT_EQ(pixels1[0], 0);
         EXPECT_EQ(pixels1[1], 0);
         EXPECT_EQ(pixels1[2], 0);
 
-        auto pixels2 = getPixels(200, 200, 1, 1);
+        const auto pixels2 = getPixels(200, 200, 1, 1);
         EXPECT_EQ(pixels2[0], 0);
         EXPECT_EQ(pixels2[1], 0);
         EXPECT_EQ(pixels2[2], 0);
@@ -265,7 +264,7 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
         iterate(app);
     }, [&](const UIApplication &app) {
         // Redone state should have white pixel at center
-        auto pixels = getPixels(150, 150, 1, 1);
+        const auto pixels = getPixels(150, 150, 1, 1);
         EXPECT_EQ(pixels[0], 255);
         EXPECT_EQ(pixels[1], 255);
         EXPECT_EQ(pixels[2], 255);
