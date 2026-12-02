@@ -92,7 +92,6 @@ protected:
 
     Brush                                           m_brush{};
     std::unique_ptr<FBO>                            m_fbo;
-    std::shared_ptr<Texture>                        m_ownedTex;
     Shaders*                                        m_paintShader = nullptr;
     Shaders*                                        m_drawMaskShdr = nullptr;
     UniformBlock                                    m_brushBlock{};

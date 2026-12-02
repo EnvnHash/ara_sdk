@@ -182,7 +182,6 @@ void PaintImage::initFbo() {
 
 void PaintImage::loadImg(const bool forceReload) {
     Image::loadImg(forceReload);
-    m_ownedTex = std::make_shared<Texture>(*m_tex);
     initFbo();
 }
 
@@ -232,7 +231,6 @@ bool PaintImage::maskDrawFunc(const uint32_t& objId) {
 
 void PaintImage::setSharedTexture(const std::shared_ptr<Texture>& tex) {
     m_tex = tex.get();
-    m_ownedTex = tex;
     initFbo();
     if (m_drawMasked) {
         initMaskTex();
@@ -247,13 +245,13 @@ void PaintImage::setMasking(const bool val) {
 }
 
 void PaintImage::initMaskTex() {
-    if (!m_ownedTex || m_ownedTex->getWidth() <= 0 || m_ownedTex->getHeight() <= 0) {
+    if (!m_tex || m_tex->getWidth() <= 0 || m_tex->getHeight() <= 0) {
         return;
     }
 
     m_maskTex = std::make_shared<Texture>();
     m_maskTex->setGlbase(getSharedRes()->glbase);
-    m_maskTex->allocate2D(m_ownedTex->getWidth(), m_ownedTex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
+    m_maskTex->allocate2D(m_tex->getWidth(), m_tex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
     m_maskTex->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
     m_maskTex->clear();
 }
@@ -320,8 +318,8 @@ void PaintImage::paint(const vec2& mousePos) {
     const vec2 fboSize{ static_cast<float>(m_fbo->getWidth()), static_cast<float>(m_fbo->getHeight()) };
 
     // Set uniform block
-    const float textureToNodeScale = m_size.x > 0.f ? fboSize.x / m_size.x : 1.f;
-    m_scaledBrush = m_brush.size * textureToNodeScale * 2.f / fboSize.x;
+    const float sectionWidth = m_secSize.x > 0 ? static_cast<float>(m_secSize.x) : fboSize.x;
+    m_scaledBrush = m_size.x > 0.f ? m_brush.size * sectionWidth * 2.f / (m_size.x * fboSize.x) : 0.f;
     m_brushBlock.update();
     m_brushBlock.bind();
 

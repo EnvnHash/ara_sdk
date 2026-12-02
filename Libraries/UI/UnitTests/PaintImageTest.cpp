@@ -1,11 +1,43 @@
 #include "TestCommon.h"
 #include "UIApplication.h"
 #include "UIElements/PaintImage.h"
-#include <ImageIO/FreeImageHandler.h>
 
 using namespace std;
 
 namespace ara::UiUnitTest::PaintImageTests {
+class TestablePaintImage : public PaintImage {
+public:
+    struct MaskData {
+        int width{};
+        int height{};
+        vector<uint8_t> pixels;
+    };
+
+    MaskData getMaskData() const {
+        if (!m_maskTex) {
+            return {};
+        }
+
+        MaskData mask {
+            .width = static_cast<int>(m_maskTex->getWidth()),
+            .height = static_cast<int>(m_maskTex->getHeight())
+        };
+        mask.pixels.resize(static_cast<size_t>(mask.width) * mask.height);
+
+        GLint previousTexture = 0;
+        GLint previousPackAlignment = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+        glGetIntegerv(GL_PACK_ALIGNMENT, &previousPackAlignment);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glBindTexture(GL_TEXTURE_2D, m_maskTex->getId());
+        glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_UNSIGNED_BYTE, mask.pixels.data());
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousTexture));
+        glPixelStorei(GL_PACK_ALIGNMENT, previousPackAlignment);
+
+        return mask;
+    }
+};
+
 static PaintImage& addImageBase(const UIApplication &app) {
     auto& img = app.getMainWindow()->getRootNode()->push<PaintImage>();
     img.setSize(200, 200);
@@ -292,34 +324,29 @@ TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
 }
 
 TEST(UITest, PaintImageColorSelectFillsConnectedRegion) {
-    const auto outputPath = filesystem::current_path() / "test_out.png";
-    std::filesystem::remove(outputPath);
+    TestablePaintImage::MaskData mask;
 
     appBody([&](const UIApplication &app) {
-        auto& img = addImageBase(app);
+        auto& img = app.getMainWindow()->getRootNode()->push<TestablePaintImage>();
         img.setSize(710, 400);
+        img.setAlign(align::center, valign::center);
+        img.setBackgroundColor(0.f, 0.f, 0.f, 1.f);
         img.setImg("test/test-tex.png", 1);
         iterate(app);
 
         auto color = glm::vec4(1.f, 0.f, 0.f, 1.f);
         img.colorSelect({27.f, 104.f}, color, 0.8f);
+        mask = img.getMaskData();
     }, [&](const UIApplication &) {
-        auto* bitmap = FreeImage::Load(outputPath.string());
-        ASSERT_NE(bitmap, nullptr);
-        ASSERT_EQ(FreeImage_GetWidth(bitmap), 1100);
-        ASSERT_EQ(FreeImage_GetHeight(bitmap), 619);
+        ASSERT_EQ(mask.width, 1100);
+        ASSERT_EQ(mask.height, 619);
 
-        const auto pitch = FreeImage_GetPitch(bitmap);
-        const auto* bits = FreeImage_GetBits(bitmap);
-        const auto row = [&](const int yFromTop) {
-            return bits + static_cast<size_t>(FreeImage_GetHeight(bitmap) - 1 - yFromTop) * pitch;
+        const auto pixel = [&](const int x, const int yFromTop) {
+            return mask.pixels[static_cast<size_t>(mask.height - 1 - yFromTop) * mask.width + x];
         };
-        EXPECT_EQ(row(150)[10], 255);
-        EXPECT_EQ(row(150)[100], 0);
-        EXPECT_EQ(row(250)[10], 0);
-
-        FreeImage::Unload(bitmap);
-        filesystem::remove(outputPath);
+        EXPECT_EQ(pixel(10, 150), 255);
+        EXPECT_EQ(pixel(100, 150), 0);
+        EXPECT_EQ(pixel(10, 250), 0);
     }, 800, 500);
 }
 

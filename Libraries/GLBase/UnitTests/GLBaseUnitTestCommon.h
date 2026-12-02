@@ -96,7 +96,7 @@ static void compareBitmapToFile(const std::vector<GLubyte>& data, const std::fil
 
 static void compareTwoFiles(const std::filesystem::path& path1, const std::filesystem::path& path2, uint8_t eps = 0) {
 
-    const std::array bitmap = { FreeImage::Load(path1.string(), nullptr), FreeImage::Load(path1.string(), nullptr) };
+    const std::array bitmap = { FreeImage::Load(path1.string(), nullptr), FreeImage::Load(path2.string(), nullptr) };
     ASSERT_TRUE(bitmap[0]);
     ASSERT_TRUE(bitmap[1]);
 
