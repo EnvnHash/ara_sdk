@@ -1,45 +1,24 @@
 #include "GLBaseUnitTestCommon.h"
-#include <GeoPrimitives/Quad.h>
-
-#ifdef _WIN32
-#include <crtdbg.h>
-#endif
-
-using namespace std;
 
 namespace ara::GLBaseUnitTest::DrawQuadMemLeak {
-    ShaderCollector shCol;  // create a ShaderCollector
-    GLFWWindow gwin;
-    Shaders *colShader;
-    glWinPar gp;             // define Parameters for windows instanciating
 
+TEST_F(GLBaseTest, DrawQuadMemLeak) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{1920, 1080}));
+
+#ifdef _WIN32
+    _CrtMemState sOld, sNew, sDiff;
+    _CrtMemCheckpoint(&sOld);  // take a snapshot
+#endif
     bool didFindMemLeak = false;
-
-    TEST(GLBaseTest, DrawQuadMemLeak) {
-        ASSERT_TRUE(gwin.create(glWinPar{
-            .createHidden = false,  // maintain pixels to canvas 1:1 if set to true, on windows scaling according to the monitor system
-            .shift = { 100, 100 },
-            .size = { 1920, 1080 },
-            .scaleToMonitor = false,  // maintain pixels to canvas 1:1 if set to true, on windows scaling according to the monitor system scaling
-        }));    // now pass the arguments and create the window
-
-        ara::initGLEW();
-
+    for (int i = 0; i < 10; i++) {
+        makeQuad().reset();
+        m_win.swap();
 #ifdef _WIN32
-        _CrtMemState sOld, sNew, sDiff;
-        _CrtMemCheckpoint(&sOld); //take a snapshot
+        didFindMemLeak = checkMemLeak(sNew, sOld, sDiff);
 #endif
-        for (int i = 0; i < 10; i++) {
-            auto quad = make_unique<Quad>(QuadInitParams{ .color = {1.f, 0.f, 0.f, 1.f} });  // create a Quad, standard width and height (normalized into -1|1), static red
-            gwin.swap();
-            quad.reset();
-
-#ifdef _WIN32
-            didFindMemLeak = checkMemLeak(sNew, sOld, sDiff);
-#endif
-        }
-
-        EXPECT_FALSE(didFindMemLeak);
     }
+
+    EXPECT_FALSE(didFindMemLeak);
 }
 
+}

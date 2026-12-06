@@ -6,7 +6,7 @@
 
 #include <glm/glm.hpp>
 
-namespace ara::GLBaseUnitTest::FreeImage {
+namespace ara::GLBaseUnitTest::FreeImageTest {
 
 static inline std::vector<std::array<glm::ivec4, 32>> refBitmap = {
         {glm::ivec4{7, 7, 7, 73}, glm::ivec4{6, 6, 6, 212}, glm::ivec4{6, 6, 6, 198}, glm::ivec4{8, 8, 8, 166},

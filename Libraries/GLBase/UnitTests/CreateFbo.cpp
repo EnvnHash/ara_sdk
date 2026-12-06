@@ -1,25 +1,18 @@
 #include "GLBaseUnitTestCommon.h"
 #include <Utils/FBO.h>
-#include <Utils/Typo/TypoGlyphMap.h>
-
-using namespace std;
-using namespace std::chrono;
 
 namespace ara::GLBaseUnitTest::CreateFbo {
-TEST(GLBaseTest, CreateFbo) {
-    GLBase m_glbase;
 
-    // take the static GLBase instance
-    m_glbase.init(false);
-    m_glbase.makeCurrent();
+TEST_F(GLBaseTest, CreateFbo) {
+    GLBase glbase;
+    ASSERT_TRUE(glbase.init(false));
+    glbase.makeCurrent();
 
-    int nrIterations = 40;
-    double sum = 0.0;
-
-    for (int i = 0; i < nrIterations; i++) {
-        FBO fbo(FboInitParams{&m_glbase, 3840, 2160, 1, GL_RGBA8, GL_TEXTURE_2D, false, 1, 1, 1, GL_CLAMP_TO_EDGE, false});
+    for (int i = 0; i < 40; i++) {
+        FBO fbo(FboInitParams{.glbase = &glbase, .width = 3840, .height = 2160, .wrapMode = GL_CLAMP_TO_EDGE});
         EXPECT_EQ(postGLError(), GL_NO_ERROR);
         glFinish();
     }
 }
+
 }

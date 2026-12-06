@@ -1,108 +1,42 @@
 #ifndef __APPLE__
-#include "GLBaseUnitTestCommon.h"
-#include <GeoPrimitives/Polygon.h>
-
-using namespace std;
+#include "PolygonTestCommon.h"
 
 namespace ara::GLBaseUnitTest::PolygonTest {
-    GLFWWindow gwin;           // create an instance, this will do nothing
-    glWinPar gp;             // define Parameters for windows instantiating
-    ShaderCollector shCol;  // create a ShaderCollector
-    Shaders *colShader;
-    std::unique_ptr<Polygon> poly;
 
-    bool didRun = false;
+TEST_F(GLBaseTest, PolygonTest) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{1024, 768}));
 
-    bool staticDrawFunc(double, double, int) {
-        initGLEW();
+    ShaderCollector shCol;
+    Polygon poly(&shCol);
+    poly.setColor(kRed);
 
-        colShader = shCol.getStdCol(); // get a simple standard color shader
-        poly = make_unique<Polygon>(&shCol);
-        poly->setColor({1.f, 0.f, 0.f, 1.f});
+    // a triangle with a small triangular hole in the middle
+    poly.addPoint(0, -0.7f, -0.7f);
+    poly.addPoint(0, 0.7f, -0.8f);
+    poly.addPoint(0, 0.f, 0.7f);
 
-        // create a test polygon
-        poly->addPoint(0, -0.7f, -0.7f);
-        poly->addPoint(0, 0.7f, -0.8f);
-        poly->addPoint(0, 0.f, 0.7f);
+    poly.addHole();
+    poly.addPoint(1, -0.1f, -0.1f);
+    poly.addPoint(1, 0.1f, -0.1f);
+    poly.addPoint(1, 0.f, 0.1f);
 
-        poly->addHole();
-        poly->addPoint(1, -0.1f, -0.1f);
-        poly->addPoint(1, 0.1f, -0.1f);
-        poly->addPoint(1, 0.f, 0.1f);
+    poly.tesselate();
+    EXPECT_EQ(postGLError(), GL_NO_ERROR);
 
-        poly->tesselate();
+    glClearColor(0.f, 0.f, 0.f, 1.f);
+    beginFrame(winSize());
+    auto shader = shCol.getStdCol();
+    shader->begin();
+    shader->setIdentMatrix4fv("m_pvm");
+    poly.draw();
+    poly.drawOutline();
+    EXPECT_EQ(postGLError(), GL_NO_ERROR);
 
-        EXPECT_EQ(postGLError(), GL_NO_ERROR);
-
-        // set some OpenGL parameters
-        glClearColor(0.f, 0.f, 0.f, 1.f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);                    // clear the screen
-        glViewport(0, 0, (GLsizei) gp.size.x, (GLsizei) gp.size.y);        // set the drawable arean
-
-        EXPECT_EQ(postGLError(), GL_NO_ERROR);
-
-        colShader->begin();                        // bind the shader
-        colShader->setIdentMatrix4fv("m_pvm");  // set the model-view-projection matrix to an indent matrix
-        poly->draw();
-        poly->drawOutline();
-
-        EXPECT_EQ(postGLError(),
-                  GL_NO_ERROR);    // be sure that there are no GL errors, just for testing, normally not needed
-        gwin.swap();                            // execute the opengl command queue by swapping the framebuffers, runLoop() does this automatically, but we want to quit immediately so do the swap manually here
-
-        // read back the framebuffer and check that everything was drawn correctly
-
-        // read back
-        GLubyte data[4];    // make some space to download
-        glReadBuffer(GL_FRONT);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        int ypos = static_cast<int>(static_cast<float>(gwin.getHeight()) * (0.65f / 2.f + 0.5f));
-        glReadPixels(static_cast<int>(static_cast<float>(gwin.getWidth()) * 0.5f), ypos, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE,
-                     data);    // synchronous, blocking command, no swap() needed
-
-        // check that it's really red
-        EXPECT_EQ(postGLError(), GL_NO_ERROR);
-        EXPECT_EQ(data[0], 255);
-        EXPECT_EQ(data[1], 0);
-        EXPECT_EQ(data[2], 0);
-        EXPECT_EQ(data[3], 255);
-
-        ypos = static_cast<int>(static_cast<float>(gwin.getHeight()) * 0.5f);
-        glReadPixels(static_cast<int>(static_cast<float>(gwin.getWidth()) * 0.5f), ypos, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE,
-                     data);    // synchronous, blocking command, no swap() needed
-
-        // check that it's really red
-        EXPECT_EQ(postGLError(), GL_NO_ERROR);
-        EXPECT_EQ(data[0], 0);
-        EXPECT_EQ(data[1], 0);
-        EXPECT_EQ(data[2], 0);
-        EXPECT_EQ(data[3], 255);
-
-        // check the hole in the middle
-        didRun = true;
-        gwin.close();
-        return false;
-    }
-
-    TEST(GLBaseTest, PolygonTest) {
-        // direct window creation
-        // gp.debug = true;
-        gp.size.x = 1024;            // set the windows width
-        gp.size.y = 768;            // set the windows height
-        gp.shift.x = 100;            // x offset relative to OS screen canvas
-        gp.shift.y = 100;            // y offset relative to OS screen canvas
-        gp.scaleToMonitor = false;  // maintain pixels to canvas 1:1 if set to true, on windows scaling according to the monitor system scaling accours
-        gp.transparent = false;
-
-        ASSERT_TRUE(gwin.init(gp));    // now pass the arguments and create the window
-
-        // start a draw loop
-        gwin.runLoop(std::bind(staticDrawFunc, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-
-        EXPECT_TRUE(didRun);
-    }
+    const auto toPx = [&](float nx, float ny) { return glm::ivec2(glm::vec2(winSize()) * glm::vec2(nx, ny)); };
+    EXPECT_EQ(readPixel(toPx(0.5f, 0.65f / 2.f + 0.5f)), kRedPx);  // inside the triangle
+    EXPECT_EQ(readPixel(toPx(0.5f, 0.5f)), kBlackPx);              // inside the hole
+    m_win.swap();
 }
 
+}
 #endif
-

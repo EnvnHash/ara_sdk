@@ -3,33 +3,28 @@
 //
 
 #include "GLBaseUnitTestCommon.h"
-
-using namespace std;
+#include <Utils/FBO.h>
 
 namespace ara::GLBaseUnitTest::Fbo {
-    static GLBase glbase;
-    static GLFWWindow gwin;
-    static Texture tex(&glbase);
 
-    TEST(GLBaseTest, FboSaveToFile) {
-        const std::string testFileName = "FboSaveFileTest.png";
-        constexpr glm::ivec2 testImageSize = {4,4};
+TEST_F(GLBaseTest, FboSaveToFile) {
+    const std::string fileName = "FboSaveFileTest.png";
+    constexpr glm::ivec2 size{4, 4};
 
-        createGlBaseCtx(gwin);
+    ASSERT_NO_FATAL_FAILURE(createWindow(size));
+    {
+        GLBase glbase;
+        Texture tex(&glbase);
+        tex.allocate2D(size.x, size.y, GL_RGBA8, GL_RGBA, GL_TEXTURE_2D, GL_UNSIGNED_BYTE, 1, 0);
 
-        tex.allocate2D(testImageSize.x, testImageSize.y, GL_RGBA8, GL_RGBA, GL_TEXTURE_2D, GL_UNSIGNED_BYTE, 1, 0);
-
-        const auto fbo = std::make_unique<FBO>();
-        fbo->setGlbase(&glbase);
-        fbo->fromTex(tex.getId(), testImageSize.x, testImageSize.y, GL_RGBA8, 1, GL_LINEAR, GL_LINEAR);
-        fbo->saveToFile(testFileName, 0, GL_RGBA8);
-
-        const auto bitmap = FreeImage::Load(testFileName, nullptr);
-        EXPECT_TRUE(bitmap);
-        const auto data = FreeImage_GetBits(bitmap);
-
-        for (auto y = 0; y < testImageSize.x * testImageSize.y *4; y++) {
-            EXPECT_EQ(static_cast<int32_t>(data[y]), 0);
-        }
+        FBO fbo;
+        fbo.setGlbase(&glbase);
+        fbo.fromTex(tex.getId(), size.x, size.y, GL_RGBA8, 1, GL_LINEAR, GL_LINEAR);
+        ASSERT_TRUE(fbo.saveToFile(fileName, 0, GL_RGBA8));
     }
+
+    // the freshly allocated texture is expected to be all zero
+    compareBitmapToFile(std::vector<GLubyte>(size.x * size.y * 4, 0), fileName, size.x, size.y, 0);
+}
+
 }

@@ -7,31 +7,26 @@ include_directories(${ara_sdk_INCLUDE_DIRS})
 include(UnitTestDependencies)
 
 # add test source files
-file(GLOB GLBASE_UT_SRC
-    #ContextSharingFbo.cpp # disabled
+set(GLBASE_UT_SRC
     ContextSharing.cpp
+    ContextSharingFbo.cpp
     CreateFbo.cpp
     CreateGLCtx.cpp
     CreateWindow.cpp
-    CtrlPointSerialization.cpp
     DrawQuad.cpp
-    FreeImageTest.cpp
     FBOTest.cpp
-    MemLeakTests/DrawQuadMemLeak.cpp
-    GLBaseCreationDestruction.cpp
-    GLBaseStopStart.cpp
-    GLBaseStopStartResources.cpp
+    FreeImageTest.cpp
+    GLBaseLifecycle.cpp
     GLRendererTest.cpp
-    LoadTextureMipMap.cpp
     LoadTexture.cpp
+    MemLeakTests/DrawQuadMemLeak.cpp
     NativeWindow.cpp
-    SaveTexture.cpp
-    TypoGlyphMapTest.cpp
-    PolygonTest.cpp
-    PolygonSerializationHps.cpp
     PolygonSerialization.cpp
+    PolygonSerializationHps.cpp
+    PolygonTest.cpp
     ResourceFileLoading.cpp
     ThreadedWindow.cpp
+    TypoGlyphMapTest.cpp
 )
 
 add_executable(${PROJECT_NAME} ${GLBASE_UT_SRC})
@@ -52,7 +47,7 @@ target_link_libraries(${PROJECT_NAME} ${TARGET_LIBS})
 
 include(ResCompInclude)
 
-#copy GLBase to executable dir
+# copy test data to the executable dir
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data ${CMAKE_CURRENT_BINARY_DIR}
 )

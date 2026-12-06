@@ -1,70 +1,46 @@
-#include "GLBaseUnitTestCommon.h"
-#include <GeoPrimitives/Polygon.h>
+#include "PolygonTestCommon.h"
 
-using namespace std;
 using namespace pugi;
 
 namespace ara::GLBaseUnitTest::PolygonSerialization {
 
-void countNodes(const pugi::xml_node& node, int32_t& count) {
+static int32_t countNodes(const xml_node& node) {
     if (std::string(node.name()).empty()) {
-        return;
+        return 0;
     }
-    count += 1; // Count this node
-
-    for (auto child : node.children()) {
-        countNodes(child, count); // Recursively count child nodes
+    int32_t count = 1;
+    for (const auto& child : node.children()) {
+        count += countNodes(child);
     }
+    return count;
 }
 
-TEST(GLBaseTest, PolygonSerialization) {
+static void saveToXml(Polygon& poly, const std::string& file) {
+    xml_document doc;
+    auto root = doc.append_child("Polygon");
+    poly.serializeToXml(root);
+    doc.save_file(file.c_str());
+}
 
+TEST_F(GLBaseTest, PolygonSerialization) {
+    const std::string file = "PolygonSerialization.xml";
     ShaderCollector shCol;
-    Polygon poly(&shCol);
-    auto p = poly.addPoint(0, -0.9f, 0.9f, 0.f, 1.f);
-    p->texBasePoint = true;
+    saveToXml(*makeTexturedRect(shCol), file);
 
-    p = poly.addPoint(0, -0.9f, -0.9f, 0.f, 0.f);
-    p->texBasePoint = true;
-
-    p = poly.addPoint(0, 0.9f, -0.9f, 1.f, 0.f);
-    p->texBasePoint = true;
-
-    p = poly.addPoint(0, 0.9f, 0.9f, 1.f, 1.f);
-    p->texBasePoint = true;
-
-    // export once
-    {
-        xml_document doc;
-        xml_node root = doc.append_child("Polygon");
-        poly.serializeToXml(root);
-        doc.save_file("PolygonSerialization.xml");
-    }
-
+    // load, check and export again repeatedly, the result must stay stable
     for (int i = 0; i < 10; i++) {
         xml_document doc;
-        doc.load_file("PolygonSerialization.xml");
+        ASSERT_TRUE(doc.load_file(file.c_str()));
 
-        auto root = doc.child("Polygon");
+        const auto root = doc.child("Polygon");
         ASSERT_EQ(root.select_nodes("Shape").size(), 1);
+        ASSERT_EQ(root.child("Shape").select_nodes("CtrlPoint").size(), 4);
+        ASSERT_EQ(countNodes(root), 38);
 
-        auto shape = root.child("Shape");
-        ASSERT_EQ(shape.select_nodes("CtrlPoint").size(), 4);
-
-        int n = 0;
-        countNodes(root, n);
-        ASSERT_EQ(n, 38);
-
-        // parse
-        Polygon parsePoly(&shCol);
-        parsePoly.parseFromXml(root);
-
-        // export
-        xml_document expDoc;
-        xml_node expRoot = expDoc.append_child("Polygon");
-        parsePoly.serializeToXml(expRoot);
-        expDoc.save_file("PolygonSerialization.xml");
+        Polygon parsed(&shCol);
+        parsed.parseFromXml(root);
+        saveToXml(parsed, file);
     }
 }
-}
 
+}

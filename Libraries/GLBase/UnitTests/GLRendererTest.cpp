@@ -1,58 +1,52 @@
 #include "GLBaseUnitTestCommon.h"
 #include <GLRenderer.h>
-#include <GeoPrimitives/Quad.h>
-#include "Asset/AssetManager.h"
-
-using namespace std;
 
 namespace ara::GLBaseUnitTest::GLRendererTest {
 
-TEST(GLBaseTest, GLRendererTest) {
-    GLBase m_glbase;
+static void initAndClose(GLRenderer& rend) {
+    rend.init("renderer", glm::ivec2(0, 0), glm::ivec2(1920, 1080), true);
+    rend.close(true);
+    std::cout << "." << std::flush;
+}
 
-    ASSERT_TRUE(m_glbase.init()); // needs the resources for TestPattern to work
-    m_glbase.startGlCallbackProcLoop();
-
+TEST_F(GLBaseTest, GLRendererTest) {
     constexpr int nrIt = 10;
+    GLBase glbase;
+    ASSERT_TRUE(glbase.init());  // needs the resources for TestPattern to work
+    glbase.startGlCallbackProcLoop();
+
+    // directly from this thread
     for (int i = 0; i < nrIt; i++) {
         GLRenderer rend;
-        rend.setGlBase(&m_glbase);
-        rend.init("renderer", glm::ivec2(0, 0), glm::ivec2(1920, 1080), true);
-        rend.close(true);
-        std::cout << "." << std::flush;
+        rend.setGlBase(&glbase);
+        initAndClose(rend);
     }
     std::cout << std::endl;
 
-    // same game but via EventLoop
-    auto t = std::thread([&] {
-        Conditional finSenma;
+    // same via the main thread's event loop, queued from another thread
+    std::thread t([&] {
+        Conditional finished;
         GLRenderer rend;
-        rend.setGlBase(&m_glbase);
-        int nrItr = 10;
-        for (int i = 0; i < nrItr; i++) {
-            m_glbase.runOnMainThread([&rend, &finSenma, i, nrItr] {
-                rend.init("renderer", glm::ivec2(0, 0), glm::ivec2(1920, 1080), true);
-                rend.close(true);
-                std::cout << "." << std::flush;
-                if (i == nrItr - 1)
-                    finSenma.notify();
+        rend.setGlBase(&glbase);
+        for (int i = 0; i < nrIt; i++) {
+            glbase.runOnMainThread([&, i] {
+                initAndClose(rend);
+                if (i == nrIt - 1) {
+                    finished.notify();
+                }
                 return true;
             });
         }
-
-        finSenma.wait(0);
-        std::cout << std::endl;
-
-        m_glbase.getWinMan()->stopEventLoop();
+        finished.wait(0);
+        glbase.getWinMan()->stopEventLoop();
     });
-    t.detach();
 
-    m_glbase.getWinMan()->startEventLoop(); // blocking
+    glbase.getWinMan()->startEventLoop();  // blocking
+    t.join();
     std::cout << std::endl;
 
-    m_glbase.stopProcCallbackLoop();
-    m_glbase.destroy();
+    glbase.stopProcCallbackLoop();
+    glbase.destroy();
 }
 
 }
-
