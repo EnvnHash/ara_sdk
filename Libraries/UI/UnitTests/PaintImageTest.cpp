@@ -85,7 +85,7 @@ static PaintImage::Brush getStdBrush() {
 }
 
 TEST(UITest, PaintImageBasic) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         const auto brush = getStdBrush();
@@ -99,7 +99,7 @@ TEST(UITest, PaintImageBasic) {
 }
 
 TEST(UITest, PaintImageHard1) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
@@ -115,7 +115,7 @@ TEST(UITest, PaintImageHard1) {
 }
 
 TEST(UITest, PaintImagePos) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
@@ -131,7 +131,7 @@ TEST(UITest, PaintImagePos) {
 }
 
 TEST(UITest, PaintImagePos2) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
@@ -147,7 +147,7 @@ TEST(UITest, PaintImagePos2) {
 }
 
 TEST(UITest, PaintImagePAddTest) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         const auto brush = getStdBrush();
@@ -164,7 +164,7 @@ TEST(UITest, PaintImagePAddTest) {
 }
 
 TEST(UITest, PaintImageSubtrTest) {
-    TempImageCopy imgFile(filesystem::current_path() / "white.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
         img.setImg(imgFile.path.string(), 1);
@@ -182,7 +182,7 @@ TEST(UITest, PaintImageSubtrTest) {
 }
 
 TEST(UITest, PaintImageSubImageTest) {
-    TempImageCopy imgFile(filesystem::current_path() / "1024x1024_black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "1024x1024_black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
         // Load a sample Texture of 1024x1024
@@ -209,7 +209,7 @@ TEST(UITest, PaintImageSubImageTest) {
 }
 
 TEST(UITest, PaintImageUndoRedoSequence) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
@@ -297,7 +297,7 @@ TEST(UITest, PaintImageUndoRedoSequence) {
 }
 
 TEST(UITest, PaintImageRedoAndHistoryBranch) {
-    TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
@@ -336,7 +336,7 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
 }
 
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
-    TempImageCopy imgFile(filesystem::current_path() / "white.png");
+    const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
         img.setImg(imgFile.path.string(), 1);

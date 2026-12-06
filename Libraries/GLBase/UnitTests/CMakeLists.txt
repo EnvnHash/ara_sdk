@@ -29,7 +29,15 @@ set(GLBASE_UT_SRC
     TypoGlyphMapTest.cpp
 )
 
+# per-class tests, grouped by area
+foreach(area Asset GLUtils Geometry Math Window)
+    file(GLOB AREA_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/*.cpp)
+    list(APPEND GLBASE_UT_SRC ${AREA_SRC})
+endforeach()
+
 add_executable(${PROJECT_NAME} ${GLBASE_UT_SRC})
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
 
 # automatically scan for gtest macros in target
 gtest_add_tests(TARGET ${PROJECT_NAME}
