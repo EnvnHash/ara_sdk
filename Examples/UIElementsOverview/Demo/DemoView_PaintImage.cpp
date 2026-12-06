@@ -120,6 +120,48 @@ void DemoView_PaintImage::init() {
         }
     });
 
+    // Add / Subtract mask mode: mutually exclusive, both may be deselected (= replace the mask)
+    const auto makeMaskModeBtn = [this, panelX, curY](int xOffs, const char* text) -> Button& {
+        auto& btn = push<Button>(UINodePars{
+            .pos = ivec2{panelX + xOffs, curY},
+            .size = ivec2{75, 35},
+            .fgColor = vec4{1.f, 1.f, 1.f, 1.f},
+            .bgColor = vec4{.3f, .3f, .3f, 1.f},
+            .borderWidth = 1,
+            .borderRadius = 4,
+            .borderColor = vec4{.5f, .5f, .5f, 1.f},
+        });
+        btn.setIsToggle(true);
+        btn.setText(text);
+        btn.setBackgroundColor(0.2f, 0.2f, 0.2f, 1.f, state::selected);
+        btn.setFontSize(15);
+        btn.setFontType("regular");
+        return btn;
+    };
+
+    auto& addBtn = makeMaskModeBtn(160, "Add");
+    auto& subBtn = makeMaskModeBtn(245, "Subtract");
+
+    addBtn.setToggleCb([this, &subBtn](const bool val) {
+        if (val && subBtn.getState() == state::selected) {
+            subBtn.toggle(false);
+        }
+        if (m_paintImage) {
+            m_paintImage->setMaskAdd(val);
+        }
+        getSharedRes()->reqRedraw();
+    });
+
+    subBtn.setToggleCb([this, &addBtn](const bool val) {
+        if (val && addBtn.getState() == state::selected) {
+            addBtn.toggle(false);
+        }
+        if (m_paintImage) {
+            m_paintImage->setMaskSubtract(val);
+        }
+        getSharedRes()->reqRedraw();
+    });
+
     curY += 40;
     auto& toleranceSlider = push<PropSlider>({
         .pos = ivec2{panelX, curY},

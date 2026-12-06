@@ -64,9 +64,13 @@ public:
     void setBrushSize(float brushSize);
     void setBrushHardness(float hardness);
     void setMasking(bool val);
+    /// mask mode: following color selections are added to the current mask. Disables subtract
+    void setMaskAdd(bool val) { m_maskAdd = val; if (val) m_maskSubtract = false; }
+    /// mask mode: following color selections are subtracted from the current mask. Disables add
+    void setMaskSubtract(bool val) { m_maskSubtract = val; if (val) m_maskAdd = false; }
     void setCursor();
 
-    void                    colorSelect(const glm::vec2& mousePos, glm::vec4& col, float tolerance);
+    void                    colorSelect(const glm::vec2& mousePos, glm::vec4& col, float tolerance, bool add = false, bool subtract = false);
     glm::vec4               pickColor(const glm::vec2& mousePos);
     [[nodiscard]] glm::vec4 getPickColor() const { return m_pickColor; }
     void                    saveToFile(const std::filesystem::path &filename) const;
@@ -88,11 +92,17 @@ protected:
 
     /// Contiguous flood fill starting at seed. evaluate(pixelIndex) returns the mask opacity of a pixel,
     /// 0 = not selected. Returns a 1 byte per pixel mask with rows padded to 4 bytes (as Texture::upload expects)
-    static std::vector<uint8_t> floodFillMask(glm::ivec2 size, glm::ivec2 seed, const std::function<uint8_t(size_t)>& evaluate);
+    /// add: the result is united with the current mask (per pixel maximum)
+    /// subtract: the result is removed from the current mask (current * (1 - new))
+    /// if neither is set the plain flood fill result is returned. Without a current mask of matching size,
+    /// add returns the plain result and subtract an empty mask
+    std::vector<uint8_t> floodFillMask(glm::ivec2 size, glm::ivec2 seed, const std::function<uint8_t(size_t)>& evaluate,
+                                       bool add = false, bool subtract = false) const;
 
     /// Magic wand: flood fills from the pixel at mousePos and sets the result as the mask.
     /// evaluate(seedPixel, pixel) returns the mask opacity of a pixel, 0 = not selected
-    void selectRegion(const glm::vec2& mousePos, const std::function<uint8_t(glm::u8vec4, glm::u8vec4)>& evaluate);
+    void selectRegion(const glm::vec2& mousePos, const std::function<uint8_t(glm::u8vec4, glm::u8vec4)>& evaluate,
+                      bool add = false, bool subtract = false);
 
     /// uploads a mask created by floodFillMask and enables masked painting
     void setMask(const std::vector<uint8_t>& mask);
@@ -120,6 +130,9 @@ protected:
     glm::vec4                                       m_pickColor{0.f};
     std::shared_ptr<Texture>                        m_maskTex;
     bool                                            m_drawMasked = false;
+    bool                                            m_maskAdd = false;
+    bool                                            m_maskSubtract = false;
+    std::vector<uint8_t>                            m_mask;     // CPU copy of m_maskTex content (rows padded to 4 bytes)
 
 #ifdef ARA_USE_GLFW
     GLFWcursor*                                     m_cursor{};

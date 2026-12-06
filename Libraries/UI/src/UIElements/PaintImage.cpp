@@ -254,6 +254,7 @@ void PaintImage::initMaskTex() {
     m_maskTex->allocate2D(m_tex->getWidth(), m_tex->getHeight(), GL_R8, GL_RED, GL_TEXTURE_2D, GL_UNSIGNED_BYTE);
     m_maskTex->setSamplerFiltering(GL_NEAREST, GL_NEAREST);
     m_maskTex->clear();
+    m_mask.clear();
 }
 
 void PaintImage::mouseDown(hidData& data) {
@@ -280,7 +281,7 @@ void PaintImage::mouseUp(hidData& data) {
         pickColor(data.mousePosNodeRel);
     } else if (m_paintMode == mode::mask) {
         auto col = pickColor(data.mousePosNodeRel);
-        colorSelect(data.mousePosNodeRel, col, m_selTolerance);
+        colorSelect(data.mousePosNodeRel, col, m_selTolerance, m_maskAdd, m_maskSubtract);
         m_drawMasked = true;
     } else if (data.dragging) {
         saveState();
@@ -562,7 +563,7 @@ uint8_t PaintImage::falloff(const float dist, const float tolerance, const bool 
     return static_cast<uint8_t>(glm::round(alpha * 255.0f));
 }
 
-void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance) {
+void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance, const bool add, const bool subtract) {
     constexpr float inv_sqrt3 = 0.577350269f;
     const WandOptions opts {
         .tolerance = glm::clamp(tolerance, 0.f, 1.f) * 255.f * inv_sqrt3,
@@ -572,10 +573,11 @@ void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolera
     const u8vec4 target(col * 255.f);
     selectRegion(mousePos, [&](u8vec4, const u8vec4 pixel) {
         return evaluate_pixel(target, pixel, opts);
-    });
+    }, add, subtract);
 }
 
-void PaintImage::selectRegion(const vec2& mousePos, const std::function<uint8_t(u8vec4, u8vec4)>& evaluate) {
+void PaintImage::selectRegion(const vec2& mousePos, const std::function<uint8_t(u8vec4, u8vec4)>& evaluate,
+                              const bool add, const bool subtract) {
     const auto tex = getTexture();
     if (!m_fbo || !tex) {
         return;
@@ -593,10 +595,11 @@ void PaintImage::selectRegion(const vec2& mousePos, const std::function<uint8_t(
     const auto seedPixel = pixels[static_cast<size_t>(seed->y) * size.x + seed->x];
     setMask(floodFillMask(size, *seed, [&](const size_t index) {
         return evaluate(seedPixel, pixels[index]);
-    }));
+    }, add, subtract));
 }
 
-std::vector<uint8_t> PaintImage::floodFillMask(const ivec2 size, const ivec2 seed, const std::function<uint8_t(size_t)>& evaluate) {
+std::vector<uint8_t> PaintImage::floodFillMask(const ivec2 size, const ivec2 seed, const std::function<uint8_t(size_t)>& evaluate,
+                                               const bool add, const bool subtract) const {
     const auto width = static_cast<size_t>(size.x);
     const auto rowStride = (width + 3) & ~static_cast<size_t>(3);
     std::vector<uint8_t> mask(rowStride * size.y, 0);
@@ -634,6 +637,24 @@ std::vector<uint8_t> PaintImage::floodFillMask(const ivec2 size, const ivec2 see
         }
     }
 
+    const bool hasMask = m_mask.size() == mask.size();
+    if (subtract && !add && !hasMask) {
+        return std::vector<uint8_t>(mask.size(), 0); // nothing to subtract from
+    }
+    if ((!add && !subtract) || !hasMask) {
+        return mask;
+    }
+
+    if (add) {
+        for (size_t i = 0; i < mask.size(); ++i) {
+            mask[i] = std::max(mask[i], m_mask[i]);
+        }
+    } else {
+        for (size_t i = 0; i < mask.size(); ++i) {
+            mask[i] = static_cast<uint8_t>((m_mask[i] * (255 - mask[i]) + 127) / 255);
+        }
+    }
+
     return mask;
 }
 
@@ -644,6 +665,7 @@ void PaintImage::setMask(const std::vector<uint8_t>& mask) {
     }
     m_maskTex->setFiltering(GL_NEAREST, GL_NEAREST);
     m_maskTex->upload(mask.data());
+    m_mask = mask;
     getSharedRes()->reqRedraw();
 }
 
