@@ -275,7 +275,6 @@ void PaintImage::mouseWheel(hidData& data) {
 }
 
 void PaintImage::mouseUp(hidData& data) {
-    LOG << "mouseUp";
     Image::mouseUp(data);
     if (m_paintMode == mode::colorPick) {
         pickColor(data.mousePosNodeRel);
