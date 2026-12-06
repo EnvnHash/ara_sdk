@@ -7,6 +7,8 @@
 
 #include "GlbCommon/GlbCommon.h"
 #include <GeoPrimitives/Quad.h>
+#include <functional>
+#include <future>
 
 struct FIBITMAP;
 
@@ -49,6 +51,12 @@ public:
     void clear() const;
     void clearDepth() const;
     bool saveToFile(const std::filesystem::path &filename, size_t attachNr, GLenum intFormat);
+
+    /// Downloads the attachment on the calling (GL) thread, then encodes and writes the file on a worker thread.
+    /// The file is written to a temp file and renamed, so it never appears half written. onSaved(success) is
+    /// called on the worker thread once the file is written. Destroying the returned future blocks until done.
+    std::future<bool> saveToFileAsync(const std::filesystem::path &filename, size_t attachNr, GLenum intFormat,
+                                      std::function<void(bool)> onSaved = {});
     void deleteColorTextures() const;
     void deleteDepthTextures() const;
     void download(void *ptr, GLenum intFormat, GLenum extFormat = 0) const;
@@ -113,6 +121,9 @@ public:
     void restoreStates();
 
 private:
+    /// reads back the attachment into a newly allocated bitmap. Needs the GL context. Caller owns the bitmap.
+    FIBITMAP* downloadToBitmap(size_t attachNr, GLenum intFormat);
+
     bool m_hasDepthBuf = false;
     bool m_layered = false;
     bool m_inited = false;

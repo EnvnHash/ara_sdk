@@ -985,28 +985,88 @@ void FBO::checkFbo() {
     }
 }
 
+#ifdef ARA_USE_FREEIMAGE
+namespace {
+
+std::pair<FREE_IMAGE_FORMAT, int> getFreeImageFormat(const filesystem::path &filename) {
+    const auto ext = filename.extension();
+    if (ext == ".gif") {
+        return { FIF_GIF, 0 };
+    } else if (ext == ".jpg" || ext == ".jpeg") {
+        return { FIF_JPEG, 0 };
+    } else if (ext == ".png") {
+        return { FIF_PNG, 0 };
+    } else if (ext == ".bmp") {
+        return { FIF_BMP, 0 };
+    } else if (ext == ".tif") {
+        return { FIF_TIFF, TIFF_DEFLATE };
+    } else if (ext == ".tga") {
+        return { FIF_TARGA, 0 };
+    }
+    return { FIF_BMP, 0 };
+}
+
+/// encodes and writes the bitmap, then frees it. Doesn't need the GL context.
+bool writeBitmap(FIBITMAP *bitmap, const filesystem::path &filename, const std::pair<FREE_IMAGE_FORMAT, int>& format) {
+    if (!bitmap) {
+        return false;
+    }
+    const bool ok = FreeImage_Save(format.first, bitmap, filename.string().c_str(), format.second);
+    if (!ok) {
+        LOGE << "FBO::writeBitmap Error: FreeImage_Save failed for " << filename;
+    }
+    FreeImage_Unload(bitmap);
+    return ok;
+}
+
+} // namespace
+#endif
+
 bool FBO::saveToFile(const filesystem::path &filename, const size_t attachNr, const GLenum intFormat) {
 #ifdef ARA_USE_FREEIMAGE
-    if (!m_inited || static_cast<int>(attachNr) >= m_nrAttachments) return false;
+    return writeBitmap(downloadToBitmap(attachNr, intFormat), filename, getFreeImageFormat(filename));
+#else
+    return false;
+#endif
+}
 
-    FREE_IMAGE_FORMAT fileFormat = {};
-    FIBITMAP         *bitmap = nullptr;
-    int               flags = 0;
+std::future<bool> FBO::saveToFileAsync(const filesystem::path &filename, const size_t attachNr, const GLenum intFormat,
+                                       std::function<void(bool)> onSaved) {
+#ifdef ARA_USE_FREEIMAGE
+    // reading back the texture needs the GL context -> do it here, encoding and writing don't -> worker thread
+    auto* bitmap = downloadToBitmap(attachNr, intFormat);
+    return std::async(std::launch::async, [bitmap, filename, onSaved = std::move(onSaved)] {
+        // write to a temp file and rename, so that no one ever reads a half written file
+        auto tmp = filename;
+        tmp += ".tmp";
+        bool ok = writeBitmap(bitmap, tmp, getFreeImageFormat(filename));
+        if (ok) {
+            std::error_code ec;
+            filesystem::rename(tmp, filename, ec);
+            if (ec) {
+                LOGE << "FBO::saveToFileAsync Error: could not rename " << tmp << " -> " << filename << ": " << ec.message();
+                ok = false;
+            }
+        }
+        if (onSaved) {
+            onSaved(ok);
+        }
+        return ok;
+    });
+#else
+    std::promise<bool> p;
+    p.set_value(false);
+    return p.get_future();
+#endif
+}
 
-    if (!filename.extension().compare(".gif")) {
-        fileFormat = FIF_GIF;
-    } else if (!filename.extension().compare(".jpg") || !filename.extension().compare(".jpeg")) {
-        fileFormat = FIF_JPEG;
-    } else if (!filename.extension().compare(".png")) {
-        fileFormat = FIF_PNG;
-    } else if (!filename.extension().compare(".bmp")) {
-        fileFormat = FIF_BMP;
-    } else if (!filename.extension().compare(".tif")) {
-        fileFormat = FIF_TIFF;
-        flags |= TIFF_DEFLATE;
-    } else if (!filename.extension().compare(".tga")) {
-        fileFormat = FIF_TARGA;
+FIBITMAP* FBO::downloadToBitmap(const size_t attachNr, const GLenum intFormat) {
+#ifdef ARA_USE_FREEIMAGE
+    if (!m_inited || static_cast<int>(attachNr) >= m_nrAttachments) {
+        return nullptr;
     }
+
+    FIBITMAP *bitmap = nullptr;
 
     const auto format = ara::getExtType(intFormat);
     m_extType         = format;
@@ -1120,13 +1180,10 @@ bool FBO::saveToFile(const filesystem::path &filename, const size_t attachNr, co
         break;
     }
 
-    if (!FreeImage_Save(fileFormat, bitmap, filename.string().c_str(), flags)) {
-        LOGE << "Texture::saveTexToFile2D Error: FreeImage_Save failed";
-    } else {
-        FreeImage_Unload(bitmap);
-    }
+    return bitmap;
+#else
+    return nullptr;
 #endif
-    return true;
 }
 
 void FBO::getTexImage(FIBITMAP* bitmap, GLuint texId, const GLenum saveTarget, const GLenum format) const {

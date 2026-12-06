@@ -3,6 +3,7 @@
 #include "UIElements/Image.h"
 #include <Utils/FBO.h>
 #include <Utils/UniformBlock.h>
+#include <future>
 
 namespace ara {
 
@@ -50,6 +51,7 @@ public:
     void clearBackupPath() const;
 
     Brush& getBrush() { return m_brush; }
+    mode& getMode() { return m_paintMode; }
 
     void lock(const bool val) { m_locked = val; }
     void loadImg(bool forceReload) override;
@@ -72,6 +74,9 @@ public:
 
     [[nodiscard]] const std::vector<std::filesystem::path>& getBackupCopies() const { return m_backupCopies; }
     void restoreFile(const std::filesystem::path &filename);
+
+    /// saveState() encodes and writes the image files on a worker thread. Blocks until that is finished.
+    void waitForPendingSave();
 
 protected:
     static std::span<const glm::u8vec4> as_rgba_span(const std::vector<uint8_t>& buffer) noexcept {
@@ -111,6 +116,9 @@ protected:
 #ifdef ARA_USE_GLFW
     GLFWcursor*                                     m_cursor{};
 #endif
+
+    // declared last so it is destroyed (and thereby joined) first
+    std::future<bool>                               m_saveFuture;
 };
 
 } // namespace ara

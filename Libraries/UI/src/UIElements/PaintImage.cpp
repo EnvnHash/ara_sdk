@@ -275,6 +275,7 @@ void PaintImage::mouseWheel(hidData& data) {
 }
 
 void PaintImage::mouseUp(hidData& data) {
+    LOG << "mouseUp";
     Image::mouseUp(data);
     if (m_paintMode == mode::colorPick) {
         pickColor(data.mousePosNodeRel);
@@ -372,6 +373,9 @@ void PaintImage::saveState() {
         return;
     }
 
+    // the previous save may still be writing files we are about to touch
+    waitForPendingSave();
+
     const auto p = AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile);
     const auto ext = p.extension().empty() ? ".png" : p.extension().string();
     std::error_code ec;
@@ -391,16 +395,42 @@ void PaintImage::saveState() {
         m_backupCopies.erase(m_backupCopies.begin());
     }
 
-    // serialize the actual state to a binary json and push it to the undo queue
     const std::string uuidCurrent = generateUUID();
     const auto currentBackupPath = AssetLoader::getAssetPath() / m_backupPath / (uuidCurrent + ext);
-    m_fbo->saveToFile(currentBackupPath, 0, GL_RGBA8);
-    m_fbo->saveToFile(p, 0, GL_RGBA8);
+
+    // Encoding a large image takes up to seconds, so do it on a worker thread instead of blocking the UI.
+    // Encode only once into the undo buffer, then copy the result to the image file.
+    m_saveFuture = m_fbo->saveToFileAsync(currentBackupPath, 0, GL_RGBA8, [backup = currentBackupPath, target = p](const bool ok) {
+        if (!ok) {
+            return;
+        }
+        // copy to a temp file and rename, so that no one ever reads a half written image file
+        auto tmp = target;
+        tmp += ".tmp";
+        std::error_code ec;
+        if (!std::filesystem::copy_file(backup, tmp, std::filesystem::copy_options::overwrite_existing, ec)) {
+            LOGE << "PaintImage::saveState Error: could not copy " << backup << " -> " << tmp << ": " << ec.message();
+            return;
+        }
+        std::filesystem::rename(tmp, target, ec);
+        if (ec) {
+            LOGE << "PaintImage::saveState Error: could not rename " << tmp << " -> " << target << ": " << ec.message();
+        }
+    });
+
     m_backupCopies.emplace_back(currentBackupPath);
     m_backupCopiesIt = m_backupCopies.end() - 1; // set the undoBufPtr to the new entry
 }
 
+void PaintImage::waitForPendingSave() {
+    if (m_saveFuture.valid()) {
+        m_saveFuture.get();
+    }
+}
+
 void PaintImage::undo() {
+    waitForPendingSave();
+
     if (m_backupCopies.empty() || m_backupCopiesIt == m_backupCopies.begin()) {
         return;
     }
@@ -419,6 +449,8 @@ void PaintImage::undo() {
 }
 
 void PaintImage::redo() {
+    waitForPendingSave();
+
     if (m_backupCopies.empty()) {
         return;
     }
@@ -444,6 +476,7 @@ void PaintImage::clear() {
 }
 
 void PaintImage::restoreFile(const std::filesystem::path &filename) {
+    waitForPendingSave(); // the file to restore may still be in the process of being written
     const auto tf = m_imageFile;
     setImg(filename.string());
     loadImg(true);
