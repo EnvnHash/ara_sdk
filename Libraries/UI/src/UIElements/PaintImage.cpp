@@ -546,104 +546,103 @@ float PaintImage::color_distance(const u8vec4 c1, const u8vec4 c2) noexcept {
 
 // Calculates mask opacity (0-255) for a pixel given its distance to target
 uint8_t PaintImage::evaluate_pixel(const u8vec4 target, const u8vec4 current, const WandOptions& opts) noexcept {
-    const float dist = color_distance(target, current);
-    if (dist > opts.tolerance) {
+    return falloff(color_distance(target, current), opts.tolerance, opts.anti_alias);
+}
+
+uint8_t PaintImage::falloff(const float dist, const float tolerance, const bool antiAlias) noexcept {
+    if (dist > tolerance) {
         return 0;
     }
-    if (!opts.anti_alias || opts.tolerance <= 0.0f) {
+    if (!antiAlias || tolerance <= 0.0f) {
         return 255;
     }
 
-    // Smooth falloff in the outer 15% of the tolerance band using glm::smoothstep
-    const float feather_start = opts.tolerance * 0.85f;
-    const float alpha = 1.0f - smoothstep(feather_start, opts.tolerance, dist);
+    // Smooth falloff in the outer 15% of the tolerance band
+    const float alpha = 1.0f - smoothstep(tolerance * 0.85f, tolerance, dist);
     return static_cast<uint8_t>(glm::round(alpha * 255.0f));
 }
 
 void PaintImage::colorSelect(const vec2& mousePos, vec4& col, const float tolerance) {
-    if (!m_fbo) {
-        return;
-    }
     constexpr float inv_sqrt3 = 0.577350269f;
     const WandOptions opts {
         .tolerance = glm::clamp(tolerance, 0.f, 1.f) * 255.f * inv_sqrt3,
         .contiguous = true,
         .anti_alias = true,
     };
-    setMasking(true);
+    const u8vec4 target(col * 255.f);
+    selectRegion(mousePos, [&](u8vec4, const u8vec4 pixel) {
+        return evaluate_pixel(target, pixel, opts);
+    });
+}
 
-    LOG << "opts.tolerance: " << opts.tolerance;
-
+void PaintImage::selectRegion(const vec2& mousePos, const std::function<uint8_t(u8vec4, u8vec4)>& evaluate) {
     const auto tex = getTexture();
-    if (!tex) {
+    if (!m_fbo || !tex) {
         return;
     }
 
-    const auto mp = getMousePosInTexPixSpace(tex, mousePos);
-    if (mp == std::nullopt) {
+    const ivec2 size{ m_fbo->getWidth(), m_fbo->getHeight() };
+    const auto seed = getMousePosInTexPixSpace(tex, mousePos);
+    if (!seed || glm::any(greaterThanEqual(*seed, size))) {
         return;
     }
 
-    const auto seed = mp.value();
-    const auto image_size = ivec2{m_fbo->getWidth(), m_fbo->getHeight()};
-    const auto width = image_size.x;
-    const auto height = image_size.y;
-    const size_t total_pixels = width * height;
-    std::vector<uint8_t> bits(total_pixels * 4);
-    glBindTexture(GL_TEXTURE_2D, m_fbo->getColorImg());
-    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, bits.data());
+    std::vector<u8vec4> pixels(static_cast<size_t>(size.x) * static_cast<size_t>(size.y));
+    m_fbo->download(pixels.data(), GL_RGBA8, GL_RGBA);
 
-    std::vector<uint8_t> mask(total_pixels, 0);
+    const auto seedPixel = pixels[static_cast<size_t>(seed->y) * size.x + seed->x];
+    setMask(floodFillMask(size, *seed, [&](const size_t index) {
+        return evaluate(seedPixel, pixels[index]);
+    }));
+}
 
-    // Bounds check using glm::all and relational vector operators
-    if (glm::any(lessThan(seed, ivec2(0))) ||
-        glm::any(greaterThanEqual(seed, image_size))) {
-        return;
-    }
-
-    const auto to_index = [width](const int x, const int y) noexcept -> size_t {
-        return static_cast<size_t>(y) * width + static_cast<size_t>(x);
-    };
-
-    auto pixels = as_rgba_span(bits);
-    const u8vec4 target_color(col.r * 255.f, col.g * 255.f, col.b * 255.f, col.a * 255.f);
-
-    std::vector<uint8_t> visited(total_pixels, 0);
+std::vector<uint8_t> PaintImage::floodFillMask(const ivec2 size, const ivec2 seed, const std::function<uint8_t(size_t)>& evaluate) {
+    const auto width = static_cast<size_t>(size.x);
+    const auto rowStride = (width + 3) & ~static_cast<size_t>(3);
+    std::vector<uint8_t> mask(rowStride * size.y, 0);
+    std::vector<bool> visited(width * size.y, false);
     std::vector<size_t> stack;
-    stack.reserve(total_pixels / 8);
 
-    const auto add_if_valid = [&](const size_t index) {
+    const auto addIfSelected = [&](const size_t index) {
         if (visited[index]) {
             return;
         }
-        visited[index] = 1;
-        if (const auto alpha = evaluate_pixel(target_color, pixels[index], opts); alpha > 0) {
-            mask[index] = alpha;
+        visited[index] = true;
+        if (const auto opacity = evaluate(index); opacity > 0) {
+            mask[index / width * rowStride + index % width] = opacity;
             stack.push_back(index);
         }
     };
 
-    add_if_valid(to_index(seed.x, seed.y));
+    addIfSelected(seed.y * width + seed.x);
     while (!stack.empty()) {
         const auto index = stack.back();
         stack.pop_back();
-        const auto x = static_cast<int>(index % width);
-        const auto y = static_cast<int>(index / width);
-
+        const auto x = index % width;
+        const auto y = index / width;
         if (x > 0) {
-            add_if_valid(index - 1);
+            addIfSelected(index - 1);
         }
         if (x + 1 < width) {
-            add_if_valid(index + 1);
+            addIfSelected(index + 1);
         }
         if (y > 0) {
-            add_if_valid(index - width);
+            addIfSelected(index - width);
         }
-        if (y + 1 < height) {
-            add_if_valid(index + width);
+        if (y + 1 < static_cast<size_t>(size.y)) {
+            addIfSelected(index + width);
         }
     }
 
+    return mask;
+}
+
+void PaintImage::setMask(const std::vector<uint8_t>& mask) {
+    setMasking(true); // (re)creates m_maskTex with the size of m_tex
+    if (!m_maskTex) {
+        return;
+    }
+    m_maskTex->setFiltering(GL_NEAREST, GL_NEAREST);
     m_maskTex->upload(mask.data());
     getSharedRes()->reqRedraw();
 }

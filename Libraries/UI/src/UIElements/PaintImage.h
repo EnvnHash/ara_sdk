@@ -79,15 +79,23 @@ public:
     void waitForPendingSave();
 
 protected:
-    static std::span<const glm::u8vec4> as_rgba_span(const std::vector<uint8_t>& buffer) noexcept {
-        assert(buffer.size() % sizeof(glm::u8vec4) == 0 && "Buffer size must be a multiple of 4 bytes");
-        return {
-            reinterpret_cast<const glm::u8vec4*>(buffer.data()), buffer.size() / sizeof(glm::u8vec4)
-        };
-    }
-
     static float color_distance(glm::u8vec4 c1, glm::u8vec4 c2) noexcept;
     static uint8_t evaluate_pixel(glm::u8vec4 target, glm::u8vec4 current, const WandOptions& opts) noexcept;
+
+    /// Mask opacity (0-255) for a distance to the selection target: 0 outside the tolerance, smooth falloff
+    /// in the outer 15% of the tolerance band if antiAlias is set
+    static uint8_t falloff(float dist, float tolerance, bool antiAlias = true) noexcept;
+
+    /// Contiguous flood fill starting at seed. evaluate(pixelIndex) returns the mask opacity of a pixel,
+    /// 0 = not selected. Returns a 1 byte per pixel mask with rows padded to 4 bytes (as Texture::upload expects)
+    static std::vector<uint8_t> floodFillMask(glm::ivec2 size, glm::ivec2 seed, const std::function<uint8_t(size_t)>& evaluate);
+
+    /// Magic wand: flood fills from the pixel at mousePos and sets the result as the mask.
+    /// evaluate(seedPixel, pixel) returns the mask opacity of a pixel, 0 = not selected
+    void selectRegion(const glm::vec2& mousePos, const std::function<uint8_t(glm::u8vec4, glm::u8vec4)>& evaluate);
+
+    /// uploads a mask created by floodFillMask and enables masked painting
+    void setMask(const std::vector<uint8_t>& mask);
     std::optional<glm::ivec2> getMousePosInTexPixSpace(const Texture* tex, const glm::vec2& mousePos);
     virtual void initFbo();
     void initMaskTex();
