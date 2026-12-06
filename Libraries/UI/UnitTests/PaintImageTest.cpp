@@ -46,9 +46,32 @@ static PaintImage& addImageBase(const UIApplication &app) {
     return img;
 }
 
-static PaintImage& addImage(const UIApplication &app) {
+// PaintImage writes its state back to the source image file. To keep the test data untouched, tests paint on a
+// temporary copy of the image, which is removed again when the test finishes
+struct TempImageCopy {
+    filesystem::path path;
+
+    TempImageCopy() = default;
+    explicit TempImageCopy(const filesystem::path& src) { create(src); }
+    TempImageCopy(const TempImageCopy&) = delete;
+    TempImageCopy& operator=(const TempImageCopy&) = delete;
+
+    void create(const filesystem::path& src) {
+        path = filesystem::temp_directory_path() / ("ara_paintimage_test_" + src.filename().string());
+        filesystem::copy_file(src, path, filesystem::copy_options::overwrite_existing);
+    }
+
+    ~TempImageCopy() {
+        if (!path.empty()) {
+            error_code ec;
+            filesystem::remove(path, ec);
+        }
+    }
+};
+
+static PaintImage& addImage(const UIApplication &app, const TempImageCopy& imgFile) {
     auto& img = addImageBase(app);
-    img.setImg((filesystem::current_path() / "black.png").string(), 1);
+    img.setImg(imgFile.path.string(), 1);
     return img;
 }
 
@@ -62,8 +85,9 @@ static PaintImage::Brush getStdBrush() {
 }
 
 TEST(UITest, PaintImageBasic) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         const auto brush = getStdBrush();
         img.setBrush(brush);
         iterate(app);
@@ -75,8 +99,9 @@ TEST(UITest, PaintImageBasic) {
 }
 
 TEST(UITest, PaintImageHard1) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
         brush.hardness = 1.0;
         img.setBrush(brush);
@@ -90,8 +115,9 @@ TEST(UITest, PaintImageHard1) {
 }
 
 TEST(UITest, PaintImagePos) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
         brush.hardness = 1.0;
         img.setBrush(brush);
@@ -105,8 +131,9 @@ TEST(UITest, PaintImagePos) {
 }
 
 TEST(UITest, PaintImagePos2) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
         brush.hardness = 1.0;
         img.setBrush(brush);
@@ -120,8 +147,9 @@ TEST(UITest, PaintImagePos2) {
 }
 
 TEST(UITest, PaintImagePAddTest) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         const auto brush = getStdBrush();
         img.setBrush(brush);
 
@@ -136,9 +164,10 @@ TEST(UITest, PaintImagePAddTest) {
 }
 
 TEST(UITest, PaintImageSubtrTest) {
+    TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
-        img.setImg((filesystem::current_path() / "white.png").string(), 1);
+        img.setImg(imgFile.path.string(), 1);
 
         const auto brush = getStdBrush();
         img.setBrush(brush);
@@ -153,10 +182,11 @@ TEST(UITest, PaintImageSubtrTest) {
 }
 
 TEST(UITest, PaintImageSubImageTest) {
+    TempImageCopy imgFile(filesystem::current_path() / "1024x1024_black.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
         // Load a sample Texture of 1024x1024
-        img.setImg((filesystem::current_path()  / "1024x1024_black.png").string(), 1);
+        img.setImg(imgFile.path.string(), 1);
         img.setSectionPos({50, 50});
         img.setSectionSize({200, 200});
 
@@ -179,8 +209,9 @@ TEST(UITest, PaintImageSubImageTest) {
 }
 
 TEST(UITest, PaintImageUndoRedoSequence) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
         brush.hardness = 1.0f;
         img.setBrush(brush);
@@ -266,8 +297,9 @@ TEST(UITest, PaintImageUndoRedoSequence) {
 }
 
 TEST(UITest, PaintImageRedoAndHistoryBranch) {
+    TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app);
+        auto& img = addImage(app, imgFile);
         auto brush = getStdBrush();
         brush.hardness = 1.0f;
         img.setBrush(brush);
@@ -304,9 +336,10 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
 }
 
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
+    TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
         auto& img = addImageBase(app);
-        img.setImg((filesystem::current_path() / "white.png").string(), 1);
+        img.setImg(imgFile.path.string(), 1);
         auto brush = getStdBrush();
         brush.color = glm::vec4(1.f);
         img.setBrush(brush);
@@ -325,13 +358,16 @@ TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
 
 TEST(UITest, PaintImageColorSelectFillsConnectedRegion) {
     TestablePaintImage::MaskData mask;
+    TempImageCopy imgFile;
 
     appBody([&](const UIApplication &app) {
+        imgFile.create(AssetLoader::getAssetPath() / "test" / "test-tex.png");
+
         auto& img = app.getMainWindow()->getRootNode()->push<TestablePaintImage>();
         img.setSize(710, 400);
         img.setAlign(align::center, valign::center);
         img.setBackgroundColor(0.f, 0.f, 0.f, 1.f);
-        img.setImg("test/test-tex.png", 1);
+        img.setImg(imgFile.path.string(), 1);
         iterate(app);
 
         auto color = glm::vec4(1.f, 0.f, 0.f, 1.f);
