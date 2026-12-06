@@ -400,23 +400,7 @@ void PaintImage::saveState() {
 
     // Encoding a large image takes up to seconds, so do it on a worker thread instead of blocking the UI.
     // Encode only once into the undo buffer, then copy the result to the image file.
-    m_saveFuture = m_fbo->saveToFileAsync(currentBackupPath, 0, GL_RGBA8, [backup = currentBackupPath, target = p](const bool ok) {
-        if (!ok) {
-            return;
-        }
-        // copy to a temp file and rename, so that no one ever reads a half written image file
-        auto tmp = target;
-        tmp += ".tmp";
-        std::error_code ec;
-        if (!std::filesystem::copy_file(backup, tmp, std::filesystem::copy_options::overwrite_existing, ec)) {
-            LOGE << "PaintImage::saveState Error: could not copy " << backup << " -> " << tmp << ": " << ec.message();
-            return;
-        }
-        std::filesystem::rename(tmp, target, ec);
-        if (ec) {
-            LOGE << "PaintImage::saveState Error: could not rename " << tmp << " -> " << target << ": " << ec.message();
-        }
-    });
+    m_saveFuture = m_fbo->saveToFileAsync(currentBackupPath, 0, GL_RGBA8, p);
 
     m_backupCopies.emplace_back(currentBackupPath);
     m_backupCopiesIt = m_backupCopies.end() - 1; // set the undoBufPtr to the new entry

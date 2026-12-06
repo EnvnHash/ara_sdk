@@ -53,10 +53,11 @@ public:
     bool saveToFile(const std::filesystem::path &filename, size_t attachNr, GLenum intFormat);
 
     /// Downloads the attachment on the calling (GL) thread, then encodes and writes the file on a worker thread.
-    /// The file is written to a temp file and renamed, so it never appears half written. onSaved(success) is
-    /// called on the worker thread once the file is written. Destroying the returned future blocks until done.
+    /// The file is written to a temp file and renamed, so it never appears half written. If copyTo is not empty, the
+    /// written file is additionally copied (atomically) to copyTo, so the image is encoded only once. onSaved(success)
+    /// is called on the worker thread once all files are written. Destroying the returned future blocks until done.
     std::future<bool> saveToFileAsync(const std::filesystem::path &filename, size_t attachNr, GLenum intFormat,
-                                      std::function<void(bool)> onSaved = {});
+                                      const std::filesystem::path &copyTo = {}, std::function<void(bool)> onSaved = {});
     void deleteColorTextures() const;
     void deleteDepthTextures() const;
     void download(void *ptr, GLenum intFormat, GLenum extFormat = 0) const;

@@ -1019,6 +1019,28 @@ bool writeBitmap(FIBITMAP *bitmap, const filesystem::path &filename, const std::
     return ok;
 }
 
+/// renames tmp to target, so that no one ever reads a half written file
+bool renameTmp(const filesystem::path &tmp, const filesystem::path &target) {
+    std::error_code ec;
+    filesystem::rename(tmp, target, ec);
+    if (ec) {
+        LOGE << "FBO::saveToFileAsync Error: could not rename " << tmp << " -> " << target << ": " << ec.message();
+        return false;
+    }
+    return true;
+}
+
+/// copies src to a temp file next to target and renames it, so that no one ever reads a half written file
+bool copyFileAtomic(const filesystem::path &src, const filesystem::path &target) {
+    auto tmp = target;
+    tmp += ".tmp";
+    if (std::error_code ec; !filesystem::copy_file(src, tmp, filesystem::copy_options::overwrite_existing, ec)) {
+        LOGE << "FBO::saveToFileAsync Error: could not copy " << src << " -> " << tmp << ": " << ec.message();
+        return false;
+    }
+    return renameTmp(tmp, target);
+}
+
 } // namespace
 #endif
 
@@ -1031,22 +1053,19 @@ bool FBO::saveToFile(const filesystem::path &filename, const size_t attachNr, co
 }
 
 std::future<bool> FBO::saveToFileAsync(const filesystem::path &filename, const size_t attachNr, const GLenum intFormat,
-                                       std::function<void(bool)> onSaved) {
+                                       const filesystem::path &copyTo, std::function<void(bool)> onSaved) {
 #ifdef ARA_USE_FREEIMAGE
     // reading back the texture needs the GL context -> do it here, encoding and writing don't -> worker thread
     auto* bitmap = downloadToBitmap(attachNr, intFormat);
-    return std::async(std::launch::async, [bitmap, filename, onSaved = std::move(onSaved)] {
+    return std::async(std::launch::async, [bitmap, filename, copyTo, onSaved = std::move(onSaved)] {
         // write to a temp file and rename, so that no one ever reads a half written file
         auto tmp = filename;
         tmp += ".tmp";
-        bool ok = writeBitmap(bitmap, tmp, getFreeImageFormat(filename));
-        if (ok) {
-            std::error_code ec;
-            filesystem::rename(tmp, filename, ec);
-            if (ec) {
-                LOGE << "FBO::saveToFileAsync Error: could not rename " << tmp << " -> " << filename << ": " << ec.message();
-                ok = false;
-            }
+        bool ok = writeBitmap(bitmap, tmp, getFreeImageFormat(filename)) && renameTmp(tmp, filename);
+
+        // encode only once, then copy the result
+        if (ok && !copyTo.empty()) {
+            ok = copyFileAtomic(filename, copyTo);
         }
         if (onSaved) {
             onSaved(ok);
