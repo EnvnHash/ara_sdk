@@ -54,6 +54,9 @@ private:
 
     void calculateViewportParameters(stereoEye eye, const std::array<float, 4> &fov, ViewportParams *screen_params,
                                      ViewportParams *texture_params) const;
+    /// maps uv coordinates between screen space and texture space, using the forward (inverse == false) or the
+    /// inverse distort function
+    [[nodiscard]] std::array<float, 2> mapUv(const std::array<float, 2> &in, stereoEye eye, bool inverse) const;
 
     StereoDeviceParams m_device_params;
     StereoScreenParams m_screen_params;

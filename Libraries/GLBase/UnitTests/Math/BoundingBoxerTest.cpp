@@ -6,12 +6,6 @@ namespace ara::GLBaseUnitTest::BoundingBoxerTest {
 
 using namespace glm;
 
-static void expectVecNear(const vec3& a, const vec3& b, float eps = 1e-5f) {
-    for (int i = 0; i < 3; i++) {
-        EXPECT_NEAR(a[i], b[i], eps) << to_string(a) << " vs " << to_string(b);
-    }
-}
-
 using BoundingBoxerTest = GLBaseTest;
 
 TEST_F(BoundingBoxerTest, CalculatesBoundsOfDrawnTriangles) {

@@ -138,7 +138,7 @@ Font *AssetManager::getGLFont(void* context, string font_type_path, const int si
     return f;
 }
 
-size_t AssetManager::loadResource(ResNode *node, std::vector<uint8_t> &dest, const string& path) {
+void AssetManager::addFileBind(ResNode *node, const string& path) {
     if (node) {
         if (e_file_bind eb{node->getPath(), path}; ranges::find_if(m_fileBind, [&](const e_file_bind &e) {
                  return e.file_path == eb.file_path && e.node_path == eb.node_path;
@@ -146,7 +146,10 @@ size_t AssetManager::loadResource(ResNode *node, std::vector<uint8_t> &dest, con
             m_fileBind.emplace_back(eb);
         }
     }
+}
 
+size_t AssetManager::loadResource(ResNode *node, std::vector<uint8_t> &dest, const string& path) {
+    addFileBind(node, path);
     auto [sz, modTime] = AssetLoader::loadAssetToMem(dest, path);
     m_resFolderFiles[path] = modTime;
     return sz;
@@ -154,15 +157,7 @@ size_t AssetManager::loadResource(ResNode *node, std::vector<uint8_t> &dest, con
 
 #ifdef ARA_USE_CMRC
 std::pair<const uint8_t*, size_t> AssetManager::loadResource(ResNode *node, const string& path) {
-    if (node) {
-        e_file_bind eb{node->getPath(), path};
-        if (ranges::find_if(m_fileBind, [&](const e_file_bind &e) {
-                return e.file_path == eb.file_path && e.node_path == eb.node_path;
-            }) == m_fileBind.end()) {
-            m_fileBind.emplace_back(eb);
-        }
-    }
-
+    addFileBind(node, path);
     auto ts = AssetLoader::mapAssetToMem(path);
     m_resFolderFiles[path] = ts.modTime;
 

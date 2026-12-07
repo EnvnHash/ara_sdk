@@ -59,22 +59,7 @@ public:
     // add item return a raw pointer to Object
     template <class T>
     T *add() {
-        std::unique_lock l(m_mtx);
-        for (auto &it : m_aboutAddItem | std::views::values) {
-            it();
-        }
-
-        m_children.emplace_back(std::make_unique<T>());
-
-        for (auto &it : m_itemAdded) {
-            it.second();
-        }
-
-        m_children.back()->parent        = this;
-        m_children.back()->m_itemFactory = m_itemFactory;
-        m_children.back()->onItemChanged(this, [this] { signalItemChanged(); });
-        signalItemChanged();
-        return static_cast<T *>(m_children.back().get());
+        return add<T>(std::make_unique<T>());
     }
 
     template <class T>

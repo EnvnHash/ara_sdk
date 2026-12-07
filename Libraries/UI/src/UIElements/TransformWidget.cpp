@@ -378,27 +378,7 @@ void TransformWidget::setDisabled(bool val, bool forceStyleUpdt) {
         dynamic_pointer_cast<UINode>(it)->setDisabled(val, forceStyleUpdt);
     }
 
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < 4; j++) {
-            if (m_arrowButts[i][j]) {
-                m_arrowButts[i][j]->setDisabled(val, forceStyleUpdt);
-            }
-            if (m_arrowLabels[i][j]) {
-                m_arrowLabels[i][j]->setDisabled(val, forceStyleUpdt);
-            }
-        }
-
-        for (int j = 0; j < static_cast<int>(twPlane::count); j++) {
-            if (m_planeSwitcher[i][j]) {
-                m_planeSwitcher[i][j]->setDisabled(val, forceStyleUpdt);
-            }
-        }
-
-
-        if (m_psLabels[i]) {
-            m_psLabels[i]->setDisabled(val, forceStyleUpdt);
-        }
-    }
+    forEachCtrl([&](auto* ctrl) { ctrl->setDisabled(val, forceStyleUpdt); });
 
     // set the corresponding planeSwitcher button the "selected"
     if (!val) {
@@ -424,26 +404,7 @@ void TransformWidget::highLight(bool val) {
         m_buttCont->setDisabledHighlighted(val, true);
     }
 
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < 4; j++) {
-            if (m_arrowButts[i][j]) {
-                m_arrowButts[i][j]->setDisabledHighlighted(val, true);
-            }
-
-            if (m_arrowLabels[i][j]) {
-                m_arrowLabels[i][j]->setDisabledHighlighted(val, true);
-            }
-        }
-
-        for (int j = 0; j < static_cast<int>(twPlane::count); j++)
-            if (m_planeSwitcher[i][j]) {
-                m_planeSwitcher[i][j]->setDisabledHighlighted(val, true);
-            }
-
-        if (m_psLabels[i]) {
-            m_psLabels[i]->setDisabledHighlighted(val, true);
-        }
-    }
+    forEachCtrl([&](auto* ctrl) { ctrl->setDisabledHighlighted(val, true); });
 }
 
 void TransformWidget::setVisibility(bool val) {

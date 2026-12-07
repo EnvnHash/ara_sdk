@@ -140,6 +140,10 @@ public:
     static int codepoint(const std::string& u);
 
 private:
+    /// returns the character index of the begin (side == 0) or end (side == 1) of the line containing caret_index,
+    /// on error returns caret_index
+    [[nodiscard]] int jumpToLineBound(int caret_index, int side) const;
+
     Fontline *addLine(const procPar& par, bool eol, int lineEndOffs=0);
 
     std::vector<Fontdglyph> m_glyphs;

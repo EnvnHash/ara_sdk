@@ -11,16 +11,15 @@ using namespace std;
 namespace ara {
 
 ImageButton::ImageButton() : m_fontSize(22) {
-    setTypeName<ImageButton>();
-    setName(getTypeName<ImageButton>());
-    setFocusAllowed(false);
-    setScissorChildren(true);
-    m_onstate_back_tex = &push<Image>();
-    m_tex.resize(1);
-    m_tex[0] = &push<Image>();
+    initChildren();
 }
 
 ImageButton::ImageButton(const std::string& file) {
+    initChildren();
+    m_tex[0]->setImg(file, 8);
+}
+
+void ImageButton::initChildren() {
     setTypeName<ImageButton>();
     setName(getTypeName<ImageButton>());
     setFocusAllowed(false);
@@ -28,7 +27,6 @@ ImageButton::ImageButton(const std::string& file) {
     m_onstate_back_tex = &push<Image>();
     m_tex.resize(1);
     m_tex[0] = &push<Image>();
-    m_tex[0]->setImg(file, 8);
 }
 
 void ImageButton::init() {

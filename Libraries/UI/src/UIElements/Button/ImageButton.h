@@ -60,6 +60,8 @@ public:
     auto                    getValidTex() { return m_tex | std::views::filter([](auto it) { return it != nullptr; }); };
 
 protected:
+    void initChildren();
+
     bool m_mouseIsIn       = false;
     bool m_isToggle        = false;
     bool m_isMultiToggle   = false;

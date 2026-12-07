@@ -106,12 +106,12 @@ TEST_F(X11WindowTest, KeySym2Unicode) {
 
 #if defined(X_HAVE_UTF8_STRING)
 TEST_F(X11WindowTest, DecodeUTF8) {
-    const char* text = "A\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";  // A, é, €, U+1F600
-    const char* p    = text;
+    static constexpr char text[] = "A\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";  // A, é, €, U+1F600
+    const char*           p      = text;
     for (const unsigned cp : {0x41u, 0xe9u, 0x20acu, 0x1f600u}) {
         EXPECT_EQ(m_x.decodeUTF8(&p), cp);
     }
-    EXPECT_EQ(p, text + std::strlen(text));
+    EXPECT_EQ(p, text + sizeof(text) - 1);  // all bytes consumed, sizeof includes the \0
 }
 #endif
 

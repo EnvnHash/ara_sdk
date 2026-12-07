@@ -496,16 +496,7 @@ void X11Window::pollEvents() {
                         // Request the chosen m_format from the source window
                         XConvertSelection(m_display, m_XdndSelection, m_xdnd.m_format, m_XdndSelection, m_win, time);
                     } else if (m_xdnd.version >= 2) {
-                        XEvent reply               = {ClientMessage};
-                        reply.xclient.window       = m_xdnd.source;
-                        reply.xclient.message_type = m_XdndFinished;
-                        reply.xclient.format       = 32;
-                        reply.xclient.data.l[0]    = m_win;
-                        reply.xclient.data.l[1]    = 0;  // The drag was rejected
-                        reply.xclient.data.l[2]    = None;
-
-                        XSendEvent(m_display, m_xdnd.source, False, NoEventMask, &reply);
-                        XFlush(m_display);
+                        sendXdndFinished(0, None);  // The drag was rejected
                     }
                 } else if (event.xclient.message_type == m_XdndPosition) {
                     // The drag operation has moved over the window
@@ -562,16 +553,7 @@ void X11Window::pollEvents() {
                     if (data) XFree(data);
 
                     if (m_xdnd.version >= 2) {
-                        XEvent reply               = {ClientMessage};
-                        reply.xclient.window       = m_xdnd.source;
-                        reply.xclient.message_type = m_XdndFinished;
-                        reply.xclient.format       = 32;
-                        reply.xclient.data.l[0]    = m_win;
-                        reply.xclient.data.l[1]    = result;
-                        reply.xclient.data.l[2]    = m_XdndActionCopy;
-
-                        XSendEvent(m_display, m_xdnd.source, False, NoEventMask, &reply);
-                        XFlush(m_display);
+                        sendXdndFinished(static_cast<long>(result), static_cast<long>(m_XdndActionCopy));
                     }
                 }
 
@@ -1231,6 +1213,19 @@ unsigned long X11Window::getWindowProperty(Window window, Atom property, Atom ty
 
 // Splits and translates a text/uri-list into separate file paths
 // NOTE: This function destroys the provided string
+void X11Window::sendXdndFinished(long accepted, long action) {
+    XEvent reply               = {ClientMessage};
+    reply.xclient.window       = m_xdnd.source;
+    reply.xclient.message_type = m_XdndFinished;
+    reply.xclient.format       = 32;
+    reply.xclient.data.l[0]    = m_win;
+    reply.xclient.data.l[1]    = accepted;
+    reply.xclient.data.l[2]    = action;
+
+    XSendEvent(m_display, m_xdnd.source, False, NoEventMask, &reply);
+    XFlush(m_display);
+}
+
 char **X11Window::parseUriList(char *text, int *count) {
     std::string prefix = "file://";
     char      **paths  = NULL;

@@ -58,6 +58,31 @@ public:
     void setBlockStateChange(const bool val) { m_blockStateChange = val; }
 
 private:
+    /// call f for each (non null) arrow button, arrow label, plane switcher button and plane switcher label
+    template <typename F>
+    void forEachCtrl(F&& f) {
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 4; j++) {
+                if (m_arrowButts[i][j]) {
+                    f(m_arrowButts[i][j]);
+                }
+                if (m_arrowLabels[i][j]) {
+                    f(m_arrowLabels[i][j]);
+                }
+            }
+
+            for (int j = 0; j < static_cast<int>(twPlane::count); j++) {
+                if (m_planeSwitcher[i][j]) {
+                    f(m_planeSwitcher[i][j]);
+                }
+            }
+
+            if (m_psLabels[i]) {
+                f(m_psLabels[i]);
+            }
+        }
+    }
+
     transMode                    m_transMode         = transMode::translate;
     SceneNode*                   m_modelNode         = nullptr;
     std::pair<int, ImageButton*> m_resetButHighlight = std::make_pair(-1, nullptr);

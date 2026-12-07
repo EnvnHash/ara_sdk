@@ -15,10 +15,36 @@
 
 namespace ara {
 
+class PaintImage;
+
 class DemoView : public Div {
 public:
     DemoView(const std::string &title, glm::vec4 bk_color);
+
+protected:
+    /// grey push button with a regular 15px font
+    Button&             addButton(const glm::ivec2& pos, const glm::ivec2& size, const std::string& text);
+    /// grey toggle button, darker when selected
+    Button&             addToggleButton(const glm::ivec2& pos, const glm::ivec2& size, const std::string& text);
+
+    /// bordered black PaintImage (or derived) canvas showing the given image file
+    template <typename T>
+    T& addPaintCanvas(const glm::ivec2& pos, const glm::ivec2& size, const std::string& file) {
+        auto& img = push<T>(UINodePars{
+            .pos = pos,
+            .size = size,
+            .bgColor = glm::vec4{0.f, 0.f, 0.f, 1.f},
+            .borderWidth = 2,
+            .borderRadius = 4,
+            .borderColor = glm::vec4{0.3f, 0.3f, 0.3f, 1.f},
+        });
+        initPaintCanvas(img, file);
+        return img;
+    }
+
 private:
+    static void                 initPaintCanvas(PaintImage& img, const std::string& file);
+
     Label*                      m_label=nullptr;
     glm::vec4                   m_textcolor=glm::vec4{1.f};
 };
@@ -169,6 +195,7 @@ public:
 };
 
 class PaintImageIdMap;
+class PropSlider;
 
 class DemoView_PaintImageIdMap : public DemoView {
 public:
@@ -184,14 +211,14 @@ private:
     Property<float> m_prop {15.f, 3.f, 100.f, 1.0f};   // create a property {default-value, min, max, step}
 };
 
-class PaintImage;
-
 class DemoView_PaintImage : public DemoView {
 public:
     DemoView_PaintImage();
     void                init() override;
 
 private:
+    PropSlider&         addPropSlider(int y, const std::string& label, Property<float>& prop);
+
     PaintImage*     m_paintImage = nullptr;
     Property<float> m_sizeProp {15.f, 3.f, 100.f, 1.0f};   // create a property {default-value, min, max, step}
     Property<float> m_hardProp {0.5f, 0.f, 1.f, 0.01f};   // create a property {default-value, min, max, step}

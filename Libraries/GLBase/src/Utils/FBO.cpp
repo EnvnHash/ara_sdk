@@ -137,6 +137,27 @@ void FBO::fromTexMan(const Texture *texMan) {
     }
 }
 
+void FBO::attachFirstColorTexture() const {
+    switch (m_target) {
+#ifndef ARA_USE_GLES31
+        case GL_TEXTURE_1D:
+            glFramebufferTexture1D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
+            break;
+#endif
+        case GL_TEXTURE_2D:
+        case GL_TEXTURE_2D_MULTISAMPLE:
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
+            break;
+#ifndef ARA_USE_GLES31
+        case GL_TEXTURE_3D: glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_textures[0], 0); break;
+        case GL_TEXTURE_RECTANGLE:
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
+            break;
+#endif
+        default: break;
+    }
+}
+
 void FBO::fromSharedSelectAttachment(FBO *sharedFbo, const int attNr) {
     if (sharedFbo) {
         getActStates();
@@ -154,25 +175,7 @@ void FBO::fromSharedSelectAttachment(FBO *sharedFbo, const int attNr) {
         glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
 
         // Attach the texture to the s_fbo,  iterate through the different types
-        switch (m_target) {
-#ifndef ARA_USE_GLES31
-            case GL_TEXTURE_1D:
-                glFramebufferTexture1D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-#endif
-            case GL_TEXTURE_2D:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-            case GL_TEXTURE_2D_MULTISAMPLE:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-#ifndef ARA_USE_GLES31
-            case GL_TEXTURE_3D: glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_textures[0], 0); break;
-            case GL_TEXTURE_RECTANGLE:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-#endif
-        }
+        attachFirstColorTexture();
 
         if (m_hasDepthBuf)
 #ifndef ARA_USE_GLES31
@@ -227,21 +230,7 @@ void FBO::fromSharedExtractLayer(FBO *sharedFbo, const int layerNr) {
         glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
 
         // Attach the texture to the s_fbo, iterate through the different types
-        switch (m_target) {
-            case GL_TEXTURE_1D:
-                glFramebufferTexture1D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-            case GL_TEXTURE_2D:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-            case GL_TEXTURE_2D_MULTISAMPLE:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-            case GL_TEXTURE_3D: glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_textures[0], 0); break;
-            case GL_TEXTURE_RECTANGLE:
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_target, m_textures[0], 0);
-                break;
-        }
+        attachFirstColorTexture();
 
         if (m_hasDepthBuf && m_depthBuf)
 #ifndef ARA_USE_GLES31

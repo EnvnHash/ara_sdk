@@ -18,12 +18,6 @@ static void expectMatNear(const mat4& a, const mat4& b, float eps = 1e-5f) {
     }
 }
 
-static void expectVecNear(const vec3& a, const vec3& b, float eps = 1e-5f) {
-    for (int i = 0; i < 3; i++) {
-        EXPECT_NEAR(a[i], b[i], eps) << to_string(a) << " vs " << to_string(b);
-    }
-}
-
 TEST(CameraTest, DefaultFrustum) {
     Camera cam;
     // frustum -0.5..0.5 at near = 1, camera at z = 1 looking at the origin -> the z = 0 plane is the near plane

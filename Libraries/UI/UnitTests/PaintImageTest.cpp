@@ -84,93 +84,59 @@ static PaintImage::Brush getStdBrush() {
     };
 }
 
-TEST(UITest, PaintImageBasic) {
-    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
+static PaintImage& addImage(const UIApplication &app, const TempImageCopy& imgFile, const PaintImage::Brush& brush) {
+    auto& img = addImage(app, imgFile);
+    img.setBrush(brush);
+    return img;
+}
+
+static PaintImage::Brush getHardBrush() {
+    auto brush = getStdBrush();
+    brush.hardness = 1.0f;
+    return brush;
+}
+
+/// paints with the brush on a copy of srcImg, clicking at each position (preceded by one iteration), and compares
+/// the framebuffer to refImg
+static void brushTest(const char* srcImg, const PaintImage::Brush& brush, std::initializer_list<glm::ivec2> clicks,
+                      const char* refImg) {
+    const TempImageCopy imgFile(filesystem::current_path() / srcImg);
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        const auto brush = getStdBrush();
-        img.setBrush(brush);
-        iterate(app);
-        simulateMouseClick(app, 150, 150);
+        addImage(app, imgFile, brush);
+        for (const auto& pos : clicks) {
+            iterate(app);
+            simulateMouseClick(app, pos.x, pos.y);
+        }
     }, [&](const UIApplication &app) {
-        compareFrameBufferToImage(filesystem::current_path() / "brush_basic.png",
+        compareFrameBufferToImage(filesystem::current_path() / refImg,
                                   app.getWinBase()->getWidth(), app.getWinBase()->getHeight(), 3);
     }, 300, 300);
+}
+
+TEST(UITest, PaintImageBasic) {
+    brushTest("black.png", getStdBrush(), {{150, 150}}, "brush_basic.png");
 }
 
 TEST(UITest, PaintImageHard1) {
-    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
-    appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        auto brush = getStdBrush();
-        brush.hardness = 1.0;
-        img.setBrush(brush);
-
-        iterate(app);
-        simulateMouseClick(app, 150, 150);
-    }, [&](const UIApplication &app) {
-        compareFrameBufferToImage(filesystem::current_path() / "brush_hardness_1.png",
-                                  app.getWinBase()->getWidth(), app.getWinBase()->getHeight(), 3);
-    }, 300, 300);
+    brushTest("black.png", getHardBrush(), {{150, 150}}, "brush_hardness_1.png");
 }
 
 TEST(UITest, PaintImagePos) {
-    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
-    appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        auto brush = getStdBrush();
-        brush.hardness = 1.0;
-        img.setBrush(brush);
-
-        iterate(app);
-        simulateMouseClick(app, 50, 50);
-    }, [&](const UIApplication &app) {
-        compareFrameBufferToImage(filesystem::current_path() / "brush_hardness_pos.png",
-                                  app.getWinBase()->getWidth(), app.getWinBase()->getHeight(), 3);
-    }, 300, 300);
+    brushTest("black.png", getHardBrush(), {{50, 50}}, "brush_hardness_pos.png");
 }
 
 TEST(UITest, PaintImagePos2) {
-    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
-    appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        auto brush = getStdBrush();
-        brush.hardness = 1.0;
-        img.setBrush(brush);
-
-        iterate(app);
-        simulateMouseClick(app, 249, 249);
-    }, [&](const UIApplication &app) {
-        compareFrameBufferToImage(filesystem::current_path() / "brush_hardness_pos2.png",
-                                  app.getWinBase()->getWidth(), app.getWinBase()->getHeight(), 3);
-    }, 300, 300);
+    brushTest("black.png", getHardBrush(), {{249, 249}}, "brush_hardness_pos2.png");
 }
 
 TEST(UITest, PaintImagePAddTest) {
-    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
-    appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        const auto brush = getStdBrush();
-        img.setBrush(brush);
-
-        iterate(app);
-        simulateMouseClick(app, 100, 100);
-        iterate(app);
-        simulateMouseClick(app, 200, 200);
-    }, [&](const UIApplication &app) {
-        compareFrameBufferToImage(filesystem::current_path() / "brush_hardness_add.png",
-                                  app.getWinBase()->getWidth(), app.getWinBase()->getHeight(), 3);
-    }, 300, 300);
+    brushTest("black.png", getStdBrush(), {{100, 100}, {200, 200}}, "brush_hardness_add.png");
 }
 
 TEST(UITest, PaintImageSubtrTest) {
     const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImageBase(app);
-        img.setImg(imgFile.path.string(), 1);
-
-        const auto brush = getStdBrush();
-        img.setBrush(brush);
+        auto& img = addImage(app, imgFile, getStdBrush());
         img.setMode(PaintImage::mode::subtract);
 
         iterate(app);
@@ -211,10 +177,7 @@ TEST(UITest, PaintImageSubImageTest) {
 TEST(UITest, PaintImageUndoRedoSequence) {
     const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        auto brush = getStdBrush();
-        brush.hardness = 1.0f;
-        img.setBrush(brush);
+        auto& img = addImage(app, imgFile, getHardBrush());
         iterate(app);
 
         // Sequence: paint, paint, undo, undo, clear, paint, paint, undo, undo, undo
@@ -299,10 +262,7 @@ TEST(UITest, PaintImageUndoRedoSequence) {
 TEST(UITest, PaintImageRedoAndHistoryBranch) {
     const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImage(app, imgFile);
-        auto brush = getStdBrush();
-        brush.hardness = 1.0f;
-        img.setBrush(brush);
+        auto& img = addImage(app, imgFile, getHardBrush());
         iterate(app);
 
         // Initial state: redo should do nothing
@@ -338,11 +298,9 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
     const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {
-        auto& img = addImageBase(app);
-        img.setImg(imgFile.path.string(), 1);
         auto brush = getStdBrush();
         brush.color = glm::vec4(1.f);
-        img.setBrush(brush);
+        auto& img = addImage(app, imgFile, brush);
         img.setMode(PaintImage::mode::subtract);
         img.setMasking(true);
 

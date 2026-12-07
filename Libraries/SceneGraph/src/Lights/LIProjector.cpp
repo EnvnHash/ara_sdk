@@ -18,24 +18,11 @@ LIProjector::LIProjector(sceneData* sd) : Light(sd) {
 void LIProjector::setup(bool force) {
     s_lightProp.setAmbientColor(0.03f, 0.03f, 0.03f);
 
-    s_lightProp.setPosition(m_transVec.x, m_transVec.y, m_transVec.z);
-    s_lightProp.setConstantAttenuation(0.0f);
-    s_lightProp.setLinearAttenuation(0.0f);
-    s_lightProp.setQuadraticAttenuation(0.025f);
-    s_lightProp.setSpotCosCutoff(0.3f);
-    s_lightProp.setSpotExponent(0.002f);
-
-    s_lightProp.setEyeDirection(-s_direction.x, -s_direction.y, -s_direction.z);
-    s_lightProp.setConeDirection(s_direction.x, s_direction.y, s_direction.z);  // must point opposite of eye dir
-    s_lightProp.setDirection(s_direction.x, s_direction.y, s_direction.z);   // by scaling this, the intensity varies
-    s_lightProp.setHalfVector(0.f, 1.f, 0.f);  // init with anything
-    s_lightProp.setLightMode(1.f);             // projector light
+    setSpotLightProps(1.f);  // projector light
     s_lightProp.setFloat("m_aspect", m_aspect);
     s_lightProp.setFloat("throwRatio", m_throwRatio);
 
-    float sc            = 0.5f;
-    m_scale_bias_matrix = mat4(vec4(sc, 0.0f, 0.0f, 0.0f), vec4(0.0f, sc, 0.0f, 0.0f), vec4(0.0f, 0.0f, sc, 0.0f),
-                               vec4(sc, sc, sc, 1.0f));
+    m_scale_bias_matrix = getScaleBiasMatrix();
 
     s_near              = 0.1f;
     m_linearDepthScalar = 1.0f / (s_far - s_near);  // this helps us remap depth values to be linear

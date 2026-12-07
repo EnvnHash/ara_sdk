@@ -232,8 +232,37 @@ inline Rgba readPixel(const glm::ivec2& pos, GLenum buffer = GL_BACK) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Math
+// ------------------------------------------------------------------------------------------------
+
+template <glm::length_t L>
+void expectVecNear(const glm::vec<L, float>& a, const glm::vec<L, float>& b, float eps = 1e-5f) {
+    for (glm::length_t i = 0; i < L; i++) {
+        EXPECT_NEAR(a[i], b[i], eps) << glm::to_string(a) << " vs " << glm::to_string(b);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
 // Windows and threads
 // ------------------------------------------------------------------------------------------------
+
+/// sleeps until pred() is true or the timeout elapsed. If pollEvents is set, glfw events are processed between the
+/// checks (e.g. X11 window changes are asynchronous). Returns false on timeout
+template <typename P>
+bool waitFor(P pred, bool pollEvents = true, std::chrono::milliseconds interval = std::chrono::milliseconds(5),
+             std::chrono::milliseconds timeout = std::chrono::milliseconds(3000)) {
+    const auto end = std::chrono::steady_clock::now() + timeout;
+    while (!pred()) {
+        if (std::chrono::steady_clock::now() > end) {
+            return false;
+        }
+        if (pollEvents) {
+            glfwPollEvents();
+        }
+        std::this_thread::sleep_for(interval);
+    }
+    return true;
+}
 
 /// creates count windows side by side. if glBase is set, the windows share its context
 inline void createWindows(std::vector<GLFWWindow>& windows, GLBase* glBase = nullptr) {

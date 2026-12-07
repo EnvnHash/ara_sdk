@@ -15,7 +15,7 @@ using namespace std;
 
 namespace ara {
 
-SPWorldAxes::SPWorldAxes(sceneData* sd) : ShaderProto(sd) {
+SPWorldAxes::SPWorldAxes(sceneData* sd) : ShaderProtoScenePass(sd) {
     s_name = getTypeName<SPWorldAxes>();
     rebuildShader(1);
 }
@@ -106,42 +106,10 @@ void SPWorldAxes::rebuildShader(uint32_t nrCameras) {
     s_shader = s_shCol->add(s_name, vert, geom, frag);
 }
 
-void SPWorldAxes::clear(renderPass pass) {}
-
 void SPWorldAxes::sendPar(CameraSet* cs, double time, SceneNode* node, SceneNode* parent, renderPass pass, uint loopNr) {
     ShaderProto::sendPar(cs, time, node, parent, pass);
     if (pass == renderPass::scene && s_shader) {
         s_shader->setUniform1fv("floorSwitch", cs->getSetFloorSwitches(), cs->getNrCameras());
     }
 }
-
-bool SPWorldAxes::begin(CameraSet* cs, renderPass pass, uint loopNr) {
-    if (pass == renderPass::scene && s_shader) {
-        s_shader->begin();
-        return true;
-    }
-    return false;
-}
-
-bool SPWorldAxes::end(renderPass pass, uint loopNr) {
-    if (pass == renderPass::scene  && s_shader) {
-        Shaders::end();
-    }
-    return false;
-}
-
-void SPWorldAxes::postRender(renderPass pass) {}
-
-Shaders* SPWorldAxes::getShader(renderPass pass, uint loopNr) {
-    return pass == renderPass::scene && s_shader ? s_shader : nullptr;
-}
-
-void SPWorldAxes::setScreenSize(uint width, uint height) {
-    s_scrWidth = width, s_scrHeight = height;
-}
-
-void SPWorldAxes::setNrCams(int nrCams) {
-    rebuildShader(nrCams);
-}
-
 }  // namespace ara

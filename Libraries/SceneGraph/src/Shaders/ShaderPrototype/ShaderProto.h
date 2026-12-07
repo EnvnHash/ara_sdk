@@ -83,4 +83,24 @@ public:
     std::string s_name;
     sceneData*  s_sd = nullptr;
 };
+
+/**
+ * Common base for prototypes which use a single shader that is only active during renderPass::scene and which is
+ * rebuilt when the number of cameras changes
+ */
+class ShaderProtoScenePass : public ShaderProto {
+public:
+    explicit ShaderProtoScenePass(sceneData* sd) : ShaderProto(sd) {}
+
+    virtual void rebuildShader(uint nrCameras) = 0;
+
+    void clear(renderPass pass) override {}
+    bool begin(CameraSet* cs, renderPass pass, uint loopNr = 0) override;
+    bool end(renderPass pass, uint loopNr = 0) override;
+
+    Shaders* getShader(renderPass pass, uint loopNr = 0) override;
+
+    void setScreenSize(uint width, uint height) override;
+    void setNrCams(int nrCams) override { rebuildShader(nrCams); }
+};
 }  // namespace ara

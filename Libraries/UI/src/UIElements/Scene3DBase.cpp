@@ -509,9 +509,7 @@ void Scene3DBase::keyDown(hidData& data) {
 
     moveObjectByArrowKeys(data);
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     setDrawFlag();
 }
@@ -595,9 +593,7 @@ void Scene3DBase::moveObjectByArrowKeys(const hidData& data) {
         }
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     setDrawFlag();
 }
@@ -616,9 +612,7 @@ void Scene3DBase::mouseDown(hidData& data) {
                                                           static_cast<float>(data.mousePosNodeRel.y) / getSize().y);
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
     m_leftClick                             = true;
     setDrawFlag();
 
@@ -673,9 +667,7 @@ void Scene3DBase::mouseUp(hidData& data) {
                                                         static_cast<float>(data.mousePosNodeRel.y) / getSize().y);
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     if (getWindow()) {
         if (data.dragging && (!m_leftClick || forceResetMouse || m_leftClickViewDrag)) {
@@ -697,9 +689,7 @@ void Scene3DBase::mouseDownRight(hidData& data) {
                                                            static_cast<float>(data.mousePosNodeRel.y) / getSize().y);
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     setDrawFlag();
     data.consumed = true;
@@ -714,9 +704,7 @@ void Scene3DBase::mouseUpRight(hidData& data) {
         m_sceneRenderCam->getInteractCam()->mouseUpRight(static_cast<float>(data.mousePosNodeRel.x) / getSize().x,
                                                          static_cast<float>(data.mousePosNodeRel.y) / getSize().y);
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     setDrawFlag();
 
@@ -758,9 +746,7 @@ void Scene3DBase::mouseDrag(hidData& data) {
         m_dragStartPos = data.mousePos;
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     setDrawFlag();
     getSharedRes()->reqRedraw();
@@ -774,28 +760,14 @@ void Scene3DBase::mouseWheel(hidData& data) {
         m_sceneRenderCam->getInteractCam()->mouseWheel(static_cast<float>(data.degrees) * 0.5f);
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 
     getSharedRes()->reqRedraw();
     data.consumed = true;
 }
 
 void Scene3DBase::resetMousePos() const {
-#ifdef ARA_USE_GLFW
-    runOnMainThread([this] {
-        glfwSetCursorPos(getWindow()->getWinHandle()->getCtx(), m_dragStartPos.x, m_dragStartPos.y);
-        return true;
-    });
-#elif _WIN32
-    glm::vec2 winOffs;
-    if (getWindow()->extGetWinOffs()) winOffs = getWindow()->extGetWinOffs()();
-
-    // in contrast to GLFW this must be relative to the screen not the window
-    SetCursorPos((int)winOffs.x + (int)m_dragStartPos.x * s_sd.contentScale.x,
-                 (int)winOffs.y + (int)m_dragStartPos.y * s_sd.contentScale.y);
-#endif
+    setMouseCursorPos(m_dragStartPos, s_sd.contentScale);
 }
 
 // input in virtual pixels
@@ -836,9 +808,7 @@ void Scene3DBase::updateScene3DBaseViewport(float x, float y, float width, float
         m_gizmoFbo->resize(s_sd.winViewport.z, s_sd.winViewport.w);
     }
 
-    m_reqRenderPasses[renderPass::scene]      = true;
-    m_reqRenderPasses[renderPass::shadowMap] = true;
-    m_reqRenderPasses[renderPass::objectMap] = true;
+    setDrawProcSteps();
 }
 
 void Scene3DBase::scaleGizmos(float gizmoScale) {

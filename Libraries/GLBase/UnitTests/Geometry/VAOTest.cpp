@@ -88,6 +88,27 @@ TEST_F(VAOTest, UploadMeshWithShortIndices) {
     EXPECT_EQ(pixelAtNdc(0.f, -0.5f), kBlackPx);
 }
 
+/// addExtBuffer() for an attribute that isn't in the format yet adds it (it used to dereference nullptr)
+TEST_F(VAOTest, AddExtBufferForNewAttribute) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(kWinSize));
+    VAO vao("position:4f", GL_STATIC_DRAW);
+
+    GLuint buf = 0;
+    glGenBuffers(1, &buf);
+    vao.addExtBuffer(CoordType::Normal, buf);
+
+    auto& attr = *vao.getAttributes();
+    ASSERT_EQ(attr.size(), 2u);
+    EXPECT_EQ(attr.back().getName(), "normal");
+    EXPECT_EQ(attr.back().location, static_cast<GLsizei>(toType(CoordType::Normal)));
+    EXPECT_EQ(vao.getVBO(CoordType::Normal), buf);
+
+    vao.addExtBuffer(CoordType::Normal, buf);  // found by name now, no second attribute
+    EXPECT_EQ(attr.size(), 2u);
+    EXPECT_EQ(postGLError(), GL_NO_ERROR);
+    glDeleteBuffers(1, &buf);
+}
+
 TEST_F(VAOTest, Remove) {
     ASSERT_NO_FATAL_FAILURE(createWindow(kWinSize));
     VAO vao("position:4f", GL_STATIC_DRAW);

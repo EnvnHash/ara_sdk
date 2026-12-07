@@ -127,4 +127,10 @@ void GeoPrimitive::unMapBuffer() {
 #endif
 
 int GeoPrimitive::getNrVert() { return m_vao ? m_vao->getNrVertices() : 0; }
+
+void GeoPrimitive::createVao(const char *format, GLenum usage, std::vector<CoordType> *instAttribs, int maxNrInstances) {
+    m_vao = std::make_unique<VAO>(format, usage, instAttribs, maxNrInstances);
+    m_vao->setStaticColor(m_color);
+    m_vao->uploadMesh(m_mesh.get());
+}
 }  // namespace ara

@@ -129,6 +129,7 @@ public:
 
 private:
     void propagateFileChange(bool deleted, const std::string &fpath);
+    void addFileBind(ResNode *node, const std::string &path);
 
     AssetLoader                         m_assetLoader;
     std::unordered_map<void*, FontList> m_fontList;

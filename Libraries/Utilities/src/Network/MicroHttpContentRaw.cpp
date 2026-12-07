@@ -19,22 +19,25 @@
 
 namespace ara::microhttp {
 
-bool RawContent::readContentData(Conn *conn, uint32_t count) {
-    m_contentData.reserve(count + 1024);
+namespace {
 
-    uint32_t tread = 0;
-    uint32_t left  = count;
+/// reads count bytes into contentData by repeatedly calling recvFunc(dest, maxBytes), which must return the number
+/// of bytes received or <= 0 on error
+template <typename RecvFunc>
+bool readChunked(std::vector<uint8_t> &contentData, uint32_t count, RecvFunc &&recvFunc) {
+    contentData.reserve(count + 1024);
+
+    uint32_t left = count;
     uint32_t mtr  = 16 << 10;
-    uint8_t *dest = m_contentData.data();
+    uint8_t *dest = contentData.data();
     int      ret;
 
-    m_contentData.resize(count);
+    contentData.resize(count);
 
     while (left > 0) {
-        auto tr = std::min<uint32_t>(mtr, left);
+        uint32_t tr = std::min<uint32_t>(mtr, left);
 
-        if ((ret = conn->sRecv(dest, static_cast<int>(tr))) > 0) {
-            tread += ret;
+        if ((ret = recvFunc(dest, static_cast<int>(tr))) > 0) {
             left -= ret;
             dest += ret;
         } else {
@@ -45,30 +48,16 @@ bool RawContent::readContentData(Conn *conn, uint32_t count) {
     return true;
 }
 
+}  // namespace
+
+bool RawContent::readContentData(Conn *conn, uint32_t count) {
+    return readChunked(m_contentData, count, [conn](uint8_t *dest, int len) { return conn->sRecv(dest, len); });
+}
+
 bool RawContent::readContentData(SOCKET sock, uint32_t count) {
-    m_contentData.reserve(count + 1024);
-
-    uint32_t tread = 0;
-    uint32_t left  = count;
-    uint32_t mtr  = 16 << 10;
-    uint8_t *dest = m_contentData.data();
-    int      ret;
-
-    m_contentData.resize(count);
-
-    while (left > 0) {
-        uint32_t tr = std::min<uint32_t>(mtr, left);
-
-        if ((ret = recv(sock, reinterpret_cast<char *>(dest), static_cast<int>(tr), 0)) > 0) {
-            tread += ret;
-            left -= ret;
-            dest += ret;
-        } else {
-            return false;
-        }
-    }
-
-    return true;
+    return readChunked(m_contentData, count, [sock](uint8_t *dest, int len) {
+        return recv(sock, reinterpret_cast<char *>(dest), len, 0);
+    });
 }
 
 int RawContent::moveToNextBoundary() {

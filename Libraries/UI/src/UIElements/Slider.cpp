@@ -101,15 +101,16 @@ float Slider::getScaledVal(const float in) {
     return 0.f;
 }
 
+/// inverse of getScaledVal(): scaled normalized value -> normalized (knob position) value
 float Slider::getUnScaled(const float in) {
     if (m_scaling == sliderScale::slideLinear) {
         return in;
     }
     if (m_scaling == sliderScale::slidSquared) {
-        return std::sqrt(in);
+        return in * in;
     }
     if (m_scaling == sliderScale::slidSqrt) {
-        return in * in;
+        return std::sqrt(std::max(in, 0.f));
     }
 
     return 0.f;

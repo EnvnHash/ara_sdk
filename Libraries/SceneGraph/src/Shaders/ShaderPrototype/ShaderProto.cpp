@@ -131,4 +131,28 @@ void ShaderProto::removeLight(Light* light) {
     s_reqCalcLights = true;
 }
 
+bool ShaderProtoScenePass::begin(CameraSet* cs, renderPass pass, uint loopNr) {
+    if (pass == renderPass::scene && s_shader) {
+        s_shader->begin();
+        return true;
+    }
+    return false;
+}
+
+bool ShaderProtoScenePass::end(renderPass pass, uint loopNr) {
+    if (pass == renderPass::scene && s_shader) {
+        Shaders::end();
+    }
+    return false;
+}
+
+Shaders* ShaderProtoScenePass::getShader(renderPass pass, uint loopNr) {
+    return pass == renderPass::scene && s_shader ? s_shader : nullptr;
+}
+
+void ShaderProtoScenePass::setScreenSize(uint width, uint height) {
+    s_scrWidth  = width;
+    s_scrHeight = height;
+}
+
 }  // namespace ara

@@ -52,22 +52,7 @@ void DemoView_PaintImageIdMap::init() {
     // Paint Image Node
     auto paintImageSize = ivec2{400, 400};
 
-    m_paintImage = &push<PaintImageIdMap>(UINodePars{
-        .pos = ivec2{20, 110},
-        .size = paintImageSize,
-        .bgColor = vec4{0.f, 0.f, 0.f, 1.f},
-        .borderWidth = 2,
-        .borderRadius = 4,
-        .borderColor = vec4{0.3f, 0.3f, 0.3f, 1.f},
-    });
-
-    m_paintImage->setImg("test/black.png", 1);
-    m_paintImage->setBrush(PaintImage::Brush{
-        .size = 10.f,
-        .hardness = 0.5f,
-        .color = vec4(1.f, 1.f, 1.f, 1.f),
-        .opacity = 1.0f
-    });
+    m_paintImage = &addPaintCanvas<PaintImageIdMap>(ivec2{20, 110}, paintImageSize, "test/black.png");
     m_paintImage->setVisualizationID(0);
 
     constexpr int panelX = 450;
@@ -159,18 +144,7 @@ void DemoView_PaintImageIdMap::init() {
     curY += 40;
 
     // Clear / Reset Canvas Button
-    auto& clearBtn = push<Button>(UINodePars{
-        .pos = ivec2{panelX, curY},
-        .size = ivec2{150, 35},
-        .fgColor = vec4{1.f, 1.f, 1.f, 1.f},
-        .bgColor = vec4{.3f, .3f, .3f, 1.f},
-        .borderWidth = 1,
-        .borderRadius = 4,
-        .borderColor = vec4{.5f, .5f, .5f, 1.f},
-    });
-    clearBtn.setText("Clear Canvas");
-    clearBtn.setFontSize(15);
-    clearBtn.setFontType("regular");
+    auto& clearBtn = addButton(ivec2{panelX, curY}, ivec2{150, 35}, "Clear Canvas");
     clearBtn.setClickedCb([this] {
         if (m_paintImage) {
             m_paintImage->clear();

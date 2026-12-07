@@ -14,6 +14,7 @@
 //
 
 #include "Asset/AssetColor.h"
+#include <color_utils.h>
 
 using namespace std;
 
@@ -133,42 +134,7 @@ bool AssetColor::hexColor2rgba(float *rgba, const char *str) {
     }
 
 bool AssetColor::hsla2rgba(float *rgba, const float h, const float s, const float l, const float a) {
-    const auto C = (1 - fabsf(2 * l - 1)) * s;
-    const auto X = C * (1 - fabsf(fmodf(h / 60.f, 2) - 1));
-    const auto m = l - C / 2.f;
-
-    if (h >= 0 && h < 60) {
-        rgba[0] = C;
-        rgba[1] = X;
-        rgba[2] = 0.f;
-    } else if (h >= 60 && h < 120) {
-        rgba[0] = X;
-        rgba[1] = C;
-        rgba[2] = 0.f;
-    } else if (h >= 120 && h < 180) {
-        rgba[0] = 0.f;
-        rgba[1] = C;
-        rgba[2] = X;
-    } else if (h >= 180 && h < 240) {
-        rgba[0] = 0.f;
-        rgba[1] = X;
-        rgba[2] = C;
-    } else if (h >= 240 && h < 300) {
-        rgba[0] = X;
-        rgba[1] = 0.f;
-        rgba[2] = C;
-    } else if (h >= 300 && h < 360) {
-        rgba[0] = C;
-        rgba[1] = 0.f;
-        rgba[2] = X;
-    }
-
-    rgba[0] = rgba[0] + m;
-    rgba[1] = rgba[1] + m;
-    rgba[2] = rgba[2] + m;
-    rgba[3] = a;
-
-    return true;
+    return ara::hsla2rgba(rgba, h, s, l, a);
 }
 
 }  // namespace ara

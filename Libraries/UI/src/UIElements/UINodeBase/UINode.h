@@ -152,8 +152,7 @@ public:
 
     template <typename T>
     void onPostChange(Property<T>& prop, std::function<void(std::any)> f) {
-        m_onValPostChangeCb[&prop] = std::make_shared<std::function<void(std::any)>>(f);
-        prop.onPostChange(m_onValPostChangeCb[&prop]);
+        bindPostChangeCb(prop, std::move(f));
     }
 
     template <typename T>
@@ -173,8 +172,7 @@ public:
 
     template <typename T>
     void onPostChange(ListProperty<T>& prop, std::function<void(std::any)> f) {
-        m_onValPostChangeCb[&prop] = std::make_shared<std::function<void(std::any)>>(f);
-        prop.onPostChange(m_onValPostChangeCb[&prop]);
+        bindPostChangeCb(prop, std::move(f));
     }
 
     // utility method to also immediately execute the function
@@ -329,6 +327,13 @@ public:
 
 protected:
     static bool getNodeIt(UINode* node, UINode** fn, const std::string& name);
+
+    // stores the callback locally and passes it to the property, which keeps a weak reference to it
+    template <typename P>
+    void bindPostChangeCb(P& prop, std::function<void(std::any)> f) {
+        m_onValPostChangeCb[&prop] = std::make_shared<std::function<void(std::any)>>(f);
+        prop.onPostChange(m_onValPostChangeCb[&prop]);
+    }
 
     std::shared_ptr<DrawManager>    m_drawMan;
     ObjectMapInteraction*           m_objSel = nullptr;

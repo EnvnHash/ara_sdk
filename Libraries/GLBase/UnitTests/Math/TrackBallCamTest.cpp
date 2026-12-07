@@ -5,13 +5,6 @@ namespace ara::GLBaseUnitTest::TrackBallCamTest {
 
 using namespace glm;
 
-template <length_t L>
-void expectVecNear(const vec<L, float>& a, const vec<L, float>& b, float eps = 1e-5f) {
-    for (length_t i = 0; i < L; i++) {
-        EXPECT_NEAR(a[i], b[i], eps) << to_string(a) << " vs " << to_string(b);
-    }
-}
-
 static void expectMatNear(const mat4& a, const mat4& b, float eps = 1e-5f) {
     for (int c = 0; c < 4; c++) {
         expectVecNear(a[c], b[c], eps);

@@ -14,18 +14,6 @@ protected:
         GLBaseTest::TearDown();
     }
 
-    template <typename P>
-    static bool waitFor(P pred, std::chrono::milliseconds timeout = 3000ms) {
-        const auto end = std::chrono::steady_clock::now() + timeout;
-        while (!pred()) {
-            if (std::chrono::steady_clock::now() > end) {
-                return false;
-            }
-            std::this_thread::sleep_for(1ms);
-        }
-        return true;
-    }
-
     GLBase m_glbase;
 };
 
@@ -171,7 +159,7 @@ TEST_F(GLBaseClassTest, ProcGlCbProcessesCallbacksWithoutSema) {
     std::atomic<bool> ran = false;
     m_glbase.addGlCb([&] { return ran = true; });
     m_glbase.procGlCb();
-    EXPECT_TRUE(waitFor([&] { return ran.load(); }));
+    EXPECT_TRUE(waitFor([&] { return ran.load(); }, false, 1ms));
     m_glbase.stopProcCallbackLoop();
 }
 

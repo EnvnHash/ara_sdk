@@ -25,21 +25,8 @@ void SNSurface::draw(double time, double dt, CameraSet* cs, Shaders* shader, ren
     }
 
     if (m_vao && m_renderPassEnabled[pass]) {
-        uint texCnt = 0;
         glBlendFunc(m_blendSrc, m_blendDst);
-
-        if (!getTextures()->empty()) {
-            for (auto t = 0; t < getTextures()->size(); t++) {
-                glActiveTexture(GL_TEXTURE0 + t);
-                shader->setUniform1i("tex" + std::to_string(t), t);
-                getTextures()->at(t)->bind();
-                ++texCnt;
-            }
-
-            shader->setUniform1i("hasTexture", 1);
-        } else {
-            shader->setUniform1i("hasTexture", 0);
-        }
+        bindTextures(shader);
 
         float gridCellSize = 100.f;  // mm
         shader->setUniform1i("drawGridTexture", m_drawGridTex);

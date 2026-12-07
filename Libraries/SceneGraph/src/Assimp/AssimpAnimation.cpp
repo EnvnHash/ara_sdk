@@ -7,6 +7,48 @@
 #include "AssimpAnimation.h"
 
 namespace ara {
+
+namespace {
+
+/// index of the last key whose successor's time is not before t
+template <typename KeyT>
+uint findKeyFrame(const KeyT* keys, uint numKeys, double t) {
+    uint frame = 0;
+    while (frame < numKeys - 1) {
+        if (t < keys[frame + 1].mTime) {
+            break;
+        }
+        ++frame;
+    }
+    return frame;
+}
+
+struct KeyInterp {
+    uint  frame       = 0;
+    uint  nextFrame   = 0;
+    float factor      = 0.f;
+    bool  interpolate = false;
+};
+
+/// find the keys surrounding t and the interpolation factor between them (wrapping around at the end)
+template <typename KeyT>
+KeyInterp getKeyInterp(const KeyT* keys, uint numKeys, double t, double duration) {
+    KeyInterp ki;
+    ki.frame        = findKeyFrame(keys, numKeys, t);
+    ki.nextFrame    = (ki.frame + 1) % numKeys;
+    double diffTime = keys[ki.nextFrame].mTime - keys[ki.frame].mTime;
+    if (diffTime < 0.0) {
+        diffTime += duration;
+    }
+    if (diffTime > 0) {
+        ki.factor      = float((t - keys[ki.frame].mTime) / diffTime);
+        ki.interpolate = true;
+    }
+    return ki;
+}
+
+}  // namespace
+
 AssimpAnimation::AssimpAnimation(const aiScene* _scene, aiAnimation* _animation)
     : m_scene(_scene), m_animation(_animation) {
 
@@ -50,51 +92,22 @@ void AssimpAnimation::updateAnimationNodes() {
 
         aiVector3D presentPosition(0, 0, 0);
         if (channel->mNumPositionKeys > 0) {
-            uint frame = 0;
-            while (frame < channel->mNumPositionKeys - 1) {
-                if (m_progressInSeconds < channel->mPositionKeys[frame + 1].mTime) {
-                    break;
-                }
-                frame++;
-            }
-
-            uint               nextFrame = (frame + 1) % channel->mNumPositionKeys;
-            const aiVectorKey& key       = channel->mPositionKeys[frame];
-            const aiVectorKey& nextKey   = channel->mPositionKeys[nextFrame];
-            double             diffTime  = nextKey.mTime - key.mTime;
-            if (diffTime < 0.0) {
-                diffTime += getDurationInSeconds();
-            }
-            if (diffTime > 0) {
-                auto factor    = float((m_progressInSeconds - key.mTime) / diffTime);
-                presentPosition = key.mValue + (nextKey.mValue - key.mValue) * factor;
-            } else {
-                presentPosition = key.mValue;
-            }
+            auto               ki  = getKeyInterp(channel->mPositionKeys, channel->mNumPositionKeys, m_progressInSeconds,
+                                                  getDurationInSeconds());
+            const aiVectorKey& key = channel->mPositionKeys[ki.frame];
+            presentPosition = ki.interpolate
+                                  ? key.mValue + (channel->mPositionKeys[ki.nextFrame].mValue - key.mValue) * ki.factor
+                                  : key.mValue;
         }
 
         aiQuaternion presentRotation(1, 0, 0, 0);
         if (channel->mNumRotationKeys > 0) {
-            uint frame = 0;
-            while (frame < channel->mNumRotationKeys - 1) {
-                if (m_progressInSeconds < channel->mRotationKeys[frame + 1].mTime) {
-                    break;
-                }
-                ++frame;
-            }
-
-            uint             nextFrame = (frame + 1) % channel->mNumRotationKeys;
-            const aiQuatKey& key       = channel->mRotationKeys[frame];
-            const aiQuatKey& nextKey   = channel->mRotationKeys[nextFrame];
-            double           diffTime  = nextKey.mTime - key.mTime;
-
-            if (diffTime < 0.0) {
-                diffTime += getDurationInSeconds();
-            }
-
-            if (diffTime > 0) {
-                auto factor = float((m_progressInSeconds - key.mTime) / diffTime);
-                aiQuaternion::Interpolate(presentRotation, key.mValue, nextKey.mValue, factor);
+            auto             ki  = getKeyInterp(channel->mRotationKeys, channel->mNumRotationKeys, m_progressInSeconds,
+                                                getDurationInSeconds());
+            const aiQuatKey& key = channel->mRotationKeys[ki.frame];
+            if (ki.interpolate) {
+                aiQuaternion::Interpolate(presentRotation, key.mValue, channel->mRotationKeys[ki.nextFrame].mValue,
+                                          ki.factor);
             } else {
                 presentRotation = key.mValue;
             }
@@ -102,14 +115,7 @@ void AssimpAnimation::updateAnimationNodes() {
 
         aiVector3D presentScaling(1, 1, 1);
         if (channel->mNumScalingKeys > 0) {
-            uint frame = 0;
-            while (frame < channel->mNumScalingKeys - 1) {
-                if (m_progressInSeconds < channel->mScalingKeys[frame + 1].mTime) {
-                    break;
-                }
-                ++frame;
-            }
-
+            uint frame     = findKeyFrame(channel->mScalingKeys, channel->mNumScalingKeys, m_progressInSeconds);
             presentScaling = channel->mScalingKeys[frame].mValue;
         }
 

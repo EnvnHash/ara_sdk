@@ -364,21 +364,29 @@ void VAO::bindBuffer(GLuint inBuffer, GLenum type) const {
     glBindBuffer(GL_ARRAY_BUFFER, inBuffer);
 }
 
-GLuint VAO::addBuffer(CoordType type) {
+void VAO::appendStdAttribute(CoordType type) {
     auto v = getStdAttribNames();
     m_attributes.emplace_back(VertexAttribute{
         .location = static_cast<GLint>(ranges::find(v, v[toType(type)]) - v.begin()),
         .size     = getCoTypeStdSize()[toType(type)],
         .stride   = static_cast<GLsizei>(sizeof(float) * getCoTypeStdSize()[toType(type)]),
+        .name     = v[toType(type)],  // needed to find the attribute again, e.g. in addExtBuffer()
     });
 
     const string attribName = v[toType(type)];
-    if (attribName == "CoordType::ModMatr") {
+    if (attribName == "modMatr") {
         m_attributes.back().nrConsecLocs = 4;
     }
 
     if (attribName == "position") {
         m_nrCoordsPerVert = static_cast<int>(m_attributes.back().size);
+    }
+}
+
+GLuint VAO::addBuffer(CoordType type) {
+    appendStdAttribute(type);
+    if (m_buffers.size() <= static_cast<size_t>(m_attributes.back().location)) {
+        m_buffers.resize(m_attributes.back().location + 1, 0);
     }
 
 #ifndef STRICT_WEBGL_1
@@ -398,7 +406,6 @@ GLuint VAO::addBuffer(CoordType type) {
 
 void VAO::addExtBuffer(const CoordType type, const GLuint buffer) {
     VertexAttribute *vAttrib = nullptr;
-    auto v          = getStdAttribNames();
     auto attribName     = getStdAttribNames()[toType(type)];
     bool   found                = false;
     for (auto &it : m_attributes)
@@ -409,19 +416,8 @@ void VAO::addExtBuffer(const CoordType type, const GLuint buffer) {
 
     // check if the component already exists
     if (!found) {
-        m_attributes.emplace_back(VertexAttribute{
-            .location = static_cast<GLint>(ranges::find(v, v[toType(type)]) - v.begin()),
-            .size     = getCoTypeStdSize()[toType(type)],
-            .stride   = static_cast<GLsizei>(sizeof(float) * getCoTypeStdSize()[toType(type)]),
-        });
-
-        if (attribName == "CoordType::ModMatr") {
-            m_attributes.back().nrConsecLocs = 4;
-        }
-
-        if (attribName == "position") {
-            m_nrCoordsPerVert = static_cast<int>(m_attributes.back().size);
-        }
+        appendStdAttribute(type);
+        vAttrib = &m_attributes.back();
     }
 
     if (m_buffers.empty()) {
@@ -600,12 +596,7 @@ void VAO::draw(GLenum _mode, unsigned int offset, unsigned int count) {
 }
 
 void VAO::draw(GLenum _mode, unsigned int offset, unsigned int count, GLenum _recMode) {
-    bind();
-    if (!m_interleaved)
-        for (int i = 0; i < ARA_COORDTYPE_COUNT; i++)
-            if (m_usesStaticCoords[i]) glVertexAttrib4fv(i, &m_statCoords[i][0]);
-
-    glDrawArrays(_mode, offset, count);
+    draw(_mode, offset, count);
 }
 
 void VAO::drawInstanced(GLenum _mode, int nrInstances, float nrVert) {
@@ -622,14 +613,7 @@ void VAO::drawInstanced(GLenum _mode, int nrInstances, float nrVert) {
 }
 
 void VAO::drawElements(GLenum _mode, GLenum _recMode) {
-    bind();
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_elementBuffer);
-
-    if (!m_interleaved)
-        for (int i = 0; i < ARA_COORDTYPE_COUNT; i++)
-            if (m_usesStaticCoords[i]) glVertexAttrib4fv(i, &m_statCoords[i][0]);
-
-    glDrawElements(_mode, m_nrElements, m_elementBufferType, nullptr);
+    drawElements(_mode, _recMode, m_nrElements);
 }
 
 void VAO::drawElements(GLenum _mode, GLenum _recMode, int _nrElements) {

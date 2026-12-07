@@ -247,6 +247,9 @@ public:
     std::unordered_map<renderPass, ShaderProto*>     m_cachedCustShdr;
 
 protected:
+    /// bind all textures of this node to consecutive units ("tex0", "tex1", ...) and set the "hasTexture" uniform
+    void bindTextures(Shaders* shader);
+
     WindowBase*           m_scene = nullptr;
     std::list<SceneNode*> m_parents;
     SceneNode*            m_rootNode = nullptr;

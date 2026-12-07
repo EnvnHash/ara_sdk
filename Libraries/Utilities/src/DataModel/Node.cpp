@@ -23,6 +23,27 @@ using namespace std;
 
 namespace ara {
 
+namespace {
+
+/// calls the pre/postRemoveChild callbacks around removeFunc, which is executed with the node's mutex locked
+template <typename F>
+void removeChildrenNotified(Node* node, F&& removeFunc) {
+    const auto preRemoveCbs = node->collectCallbacks(Node::cbType::preRemoveChild, true);
+    const auto postRemoveCbs = node->collectCallbacks(Node::cbType::postRemoveChild, true);
+    for (auto &it : preRemoveCbs) {
+        it(node, "");
+    }
+    {
+        unique_lock l(node->mutex());
+        removeFunc();
+    }
+    for (auto &it : postRemoveCbs) {
+        it(node, "");
+    }
+}
+
+}  // namespace
+
 Node::Node() {
     setTypeName<Node>();
 }
@@ -61,18 +82,7 @@ void Node::pop() {
     }
 
     if (!m_children.empty()) {
-        const auto preRemoveCbs = collectCallbacks(cbType::preRemoveChild, true);
-        const auto postRemoveCbs = collectCallbacks(cbType::postRemoveChild, true);
-        for (auto &it : preRemoveCbs) {
-            it(this, "");
-        }
-        {
-            unique_lock l(m_mtx);
-            m_children.pop_back();
-        }
-        for (auto &it : postRemoveCbs) {
-            it(this, "");
-        }
+        removeChildrenNotified(this, [this] { m_children.pop_back(); });
     }
 }
 
@@ -89,18 +99,7 @@ void Node::remove(Node* node) {
         const auto res = ranges::find_if(m_children,
                                         [&](auto& it) { return it.get() == node; });
         if (res != m_children.end()) {
-            const auto preRemoveCbs = collectCallbacks(cbType::preRemoveChild, true);
-            const auto postRemoveCbs = collectCallbacks(cbType::postRemoveChild, true);
-            for (auto &it : preRemoveCbs) {
-                it(this, "");
-            }
-            {
-                unique_lock l(m_mtx);
-                m_children.erase(res);
-            }
-            for (auto &it : postRemoveCbs) {
-                it(this, "");
-            }
+            removeChildrenNotified(this, [&] { m_children.erase(res); });
         }
     }
 }
@@ -110,18 +109,7 @@ void Node::clearChildren() {
         m_undoBufRoot->saveState();
     }
 
-    const auto preRemoveCbs = collectCallbacks(cbType::preRemoveChild, true);
-    const auto postRemoveCbs = collectCallbacks(cbType::postRemoveChild, true);
-    for (auto &it : preRemoveCbs) {
-        it(this, "");
-    }
-    {
-        unique_lock l(m_mtx);
-        children().clear();
-    }
-    for (auto &it : postRemoveCbs) {
-        it(this, "");
-    }
+    removeChildrenNotified(this, [this] { children().clear(); });
 }
 
 deque<Node*> Node::findChild(const string& name) {

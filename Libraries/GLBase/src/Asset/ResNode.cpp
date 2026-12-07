@@ -20,6 +20,8 @@
 #include <Asset/AssetFont.h>
 #include <Asset/ResSrcFile.h>
 
+#include <optional>
+
 using namespace std;
 
 namespace ara {
@@ -272,7 +274,7 @@ ResNode *ResNode::findNode(const string &path) {
 tuple<ResNode*, unitType, std::string> ResNode::findNumericNode(const string &path) {
     // check if result is numeric, if this is not the case, try to resolve it as
     // a reference to another node
-    if (auto ptr = findNode(path)) {
+    auto parseNumeric = [](ResNode *ptr) -> std::optional<tuple<ResNode*, unitType, std::string>> {
         auto v = split(ptr->m_value, "px");
         if (v.size() > 1) {
             return make_tuple(ptr, unitType::Pixels, v[0]);
@@ -287,21 +289,19 @@ tuple<ResNode*, unitType, std::string> ResNode::findNumericNode(const string &pa
             return make_tuple(ptr, unitType::Pixels, ptr->m_value);
         }
 
+        return std::nullopt;
+    };
+
+    if (auto ptr = findNode(path)) {
+        if (auto r = parseNumeric(ptr)) {
+            return *r;
+        }
+
         // try to resolve as node reference
         ptr = getRoot()->findNode(ptr->m_value);
         if (ptr) {
-            v = split(ptr->m_value, "px");
-            if (v.size() > 1) {
-                return make_tuple(ptr, unitType::Pixels, v[0]);
-            }
-
-            v = split(ptr->m_value, "%");
-            if (v.size() > 1) {
-                return make_tuple(ptr, unitType::Percent, v[0]);
-            }
-
-            if (is_number(ptr->m_value)) {
-                return make_tuple(ptr, unitType::Pixels, ptr->m_value);
+            if (auto r = parseNumeric(ptr)) {
+                return *r;
             }
         }
     }

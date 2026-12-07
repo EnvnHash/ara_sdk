@@ -341,19 +341,7 @@ void Scene3DTool::startMouseDrag(TrackBallCam *cam, const hidData& data) {
 void Scene3DTool::resetMousePos() {
     getWindow()->setMouseCursorVisible(true);
 
-#ifdef ARA_USE_GLFW
-    runOnMainThread([this] {
-        glfwSetCursorPos(getWindow()->getWinHandle()->getCtx(), m_dragStartPos.x, m_dragStartPos.y);
-        return true;
-    });
-#elif _WIN32
-    glm::vec2 winOffs;
-    if (getWindow()->extGetWinOffs()) winOffs = getWindow()->extGetWinOffs()();
-
-    // in contrast to GLFW this must be relative to the screen not the window
-    SetCursorPos((int)winOffs.x + (int)m_dragStartPos.x * sceneData::inst()->contentScale.x,
-                 (int)winOffs.y + (int)m_dragStartPos.y * sceneData::inst()->contentScale.x);
-#endif
+    setMouseCursorPos(m_dragStartPos, getParentContentScale());
 }
 
 void Scene3DTool::resetZoom() {
@@ -498,35 +486,23 @@ void Scene3DTool::objectToolClicked(ToolBarIcon idx) {
             if (m_transWidget) m_transWidget->setVisibility(false);
             break;
         case ToolBarIcon::translate:  // change to translation
+        case ToolBarIcon::rotate: {   // change to rotation
+            auto mode = idx == ToolBarIcon::translate ? transMode::translate : transMode::rotate;
             enableNetCamHighlight(false);
 
             if (m_scene3D->getObjectSelector() && !m_scene3D->getNetCameras()->empty()) {
                 if (!m_scene3D->getNetCameras()->front()->isSelected())
                     m_scene3D->getObjectSelector()->selectObj(m_scene3D->getNetCameras()->front()->getObjId(), true);
-                m_scene3D->getObjectSelector()->setTransMode(transMode::translate);
+                m_scene3D->getObjectSelector()->setTransMode(mode);
             }
 
             getWindow()->setInputFocusNode(m_scene3D);
             setToolState(toolState::allUnBlocked);
 
-            if (m_transWidget) m_transWidget->setTransMode(transMode::translate, true);
+            if (m_transWidget) m_transWidget->setTransMode(mode, true);
 
             break;
-        case ToolBarIcon::rotate:  // change to rotatio
-            enableNetCamHighlight(false);
-
-            if (m_scene3D->getObjectSelector() && !m_scene3D->getNetCameras()->empty()) {
-                if (!m_scene3D->getNetCameras()->front()->isSelected())
-                    m_scene3D->getObjectSelector()->selectObj(m_scene3D->getNetCameras()->front()->getObjId(), true);
-                m_scene3D->getObjectSelector()->setTransMode(transMode::rotate);
-            }
-
-            getWindow()->setInputFocusNode(m_scene3D);
-            setToolState(toolState::allUnBlocked);
-
-            if (m_transWidget) m_transWidget->setTransMode(transMode::rotate, true);
-
-            break;
+        }
         case ToolBarIcon::twWidget:  // change to TransformWidget
 
             m_scene3D->deselectAll();

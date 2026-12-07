@@ -28,6 +28,20 @@ SceneNode::SceneNode(sceneData* sd) : m_glbase(sd ? sd->glbase : nullptr), s_sd(
     }
 }
 
+void SceneNode::bindTextures(Shaders* shader) {
+    if (!getTextures()->empty()) {
+        for (uint t = 0; t < static_cast<int>(getTextures()->size()); t++) {
+            glActiveTexture(GL_TEXTURE0 + t);
+            shader->setUniform1i("tex" + std::to_string(t), t);
+            getTextures()->at(t)->bind();
+        }
+
+        shader->setUniform1i("hasTexture", 1);
+    } else {
+        shader->setUniform1i("hasTexture", 0);
+    }
+}
+
 void SceneNode::draw(double time, double dt, CameraSet* cs, Shaders* shader, renderPass pass, TFO* tfo) {
     if (m_vao && m_renderPassEnabled[pass]) {
         glBlendFuncSeparate(m_blendSrc, m_blendDst, m_blendSrcAlpha, m_blendDstAlpha);
@@ -41,19 +55,7 @@ void SceneNode::draw(double time, double dt, CameraSet* cs, Shaders* shader, ren
         }
 #endif
 
-        if (!getTextures()->empty()) {
-            uint texCnt = 0;
-            for (uint t = 0; t < static_cast<int>(getTextures()->size()); t++) {
-                glActiveTexture(GL_TEXTURE0 + t);
-                shader->setUniform1i("tex" + std::to_string(t), t);
-                getTextures()->at(t)->bind();
-                ++texCnt;
-            }
-
-            shader->setUniform1i("hasTexture", 1);
-        } else {
-            shader->setUniform1i("hasTexture", 0);
-        }
+        bindTextures(shader);
 
         shader->setUniform2iv("flipTc", &m_flipTc[0]);
         shader->setUniform2iv("invertTc", &m_invertTc[0]);
@@ -249,15 +251,7 @@ void SceneNode::addChildRef(SceneNode* newNode, bool updtNodeIds) {
 }
 
 SceneNode* SceneNode::insertChild(uint _ind, bool updtNodeIds) {
-    auto newIt = m_int_children.insert(m_int_children.begin() + _ind, make_unique<SceneNode>());
-    (*newIt)->setParentNode(this);
-    (*newIt)->setScene(m_scene);
-    (*newIt)->setSceneData(s_sd);
-    m_children.push_back(newIt->get());
-    if (updtNodeIds && getRootNode()) {
-        regenNodeIds(m_rootNode->getObjId(this));
-    }
-    return newIt->get();
+    return SceneNode::insertChild(_ind, make_unique<SceneNode>(), updtNodeIds);
 }
 
 SceneNode* SceneNode::insertChild(uint _ind, unique_ptr<SceneNode> newScene, bool updtNodeIds) {
@@ -520,19 +514,7 @@ void SceneNode::translate(const vec3& transVec) {
 }
 
 void SceneNode::rotate(float angle, float x, float y, float z) {
-    m_rotAngle  = angle;
-    m_rotAxis.x = x;
-    m_rotAxis.y = y;
-    m_rotAxis.z = z;
-    m_newRotMat = glm::rotate(m_rotAngle, m_rotAxis);
-
-    if (!glm::all(glm::equal(m_newRotMat, m_rotMat))) {
-        m_rotMat         = m_newRotMat;
-        m_hasNewModelMat = true;
-        if (getRootNode()) {
-            m_rootNode->m_calcMatrixStack = true;
-        }
-    }
+    SceneNode::rotate(angle, vec3(x, y, z));
 }
 
 void SceneNode::rotate(float angle, const vec3& axis) {

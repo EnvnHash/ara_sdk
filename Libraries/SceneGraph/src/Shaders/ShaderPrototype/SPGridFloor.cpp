@@ -15,7 +15,7 @@ using namespace std;
 
 namespace ara {
 
-SPGridFloor::SPGridFloor(sceneData* sd) : ShaderProto(sd) {
+SPGridFloor::SPGridFloor(sceneData* sd) : ShaderProtoScenePass(sd) {
     s_name                = getTypeName<SPGridFloor>();
     s_usesNodeMaterialPar = true;
     rebuildShader(1);
@@ -195,8 +195,6 @@ void SPGridFloor::rebuildShader(uint32_t nrCameras) {
     s_shader = s_shCol->add(s_name, vert, geom, frag);
 }
 
-void SPGridFloor::clear(renderPass pass) {}
-
 void SPGridFloor::sendPar(CameraSet* cs, double time, SceneNode* node, SceneNode* parent, renderPass pass, uint loopNr) {
     ShaderProto::sendPar(cs, time, node, parent, pass);
 
@@ -204,35 +202,4 @@ void SPGridFloor::sendPar(CameraSet* cs, double time, SceneNode* node, SceneNode
         s_shader->setUniform1fv("floorSwitch", cs->getSetFloorSwitches(), cs->getNrCameras());
     }
 }
-
-bool SPGridFloor::begin(CameraSet* cs, renderPass pass, uint loopNr) {
-    if (pass == renderPass::scene  && s_shader) {
-        s_shader->begin();
-        return true;
-    }
-    return false;
-}
-
-bool SPGridFloor::end(renderPass pass, uint loopNr) {
-    if (pass == renderPass::scene && s_shader) {
-        Shaders::end();
-    }
-    return false;
-}
-
-void SPGridFloor::postRender(renderPass pass) {}
-
-Shaders* SPGridFloor::getShader(renderPass pass, uint loopNr) {
-    return pass == renderPass::scene && s_shader ? s_shader : nullptr;
-}
-
-void SPGridFloor::setScreenSize(uint width, uint height) {
-    s_scrWidth = width;
-    s_scrHeight = height;
-}
-
-void SPGridFloor::setNrCams(int num) {
-    rebuildShader(num);
-}
-
 }  // namespace ara

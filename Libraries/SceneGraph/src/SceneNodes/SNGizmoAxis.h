@@ -17,6 +17,10 @@ public:
     int32_t                 m_totNrIndices = 0;
     uint                    m_totNrPoints = 0;
     float                   m_emisBright = 0.3f;
+
+protected:
+    /// set the untextured, unlit material uniforms used by all gizmo axes
+    void setGizmoMaterial(Shaders* shader, int drawGridTexture = 0);
 };
 
 }  // namespace ara

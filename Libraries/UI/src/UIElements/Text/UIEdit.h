@@ -104,8 +104,7 @@ public:
     template<typename T>
     requires std::is_same_v<T, std::string> || std::is_same_v<T, std::filesystem::path>
     void setProp(Property<T> &prop) {
-        m_stringProp = &prop;
-        onPreChange<T>(prop, [this](const std::any &val) { setText(std::any_cast<T>(val)); });
+        TextBlock::setProp(prop);
         addEnterCb([&prop](const std::string &txt) { prop = txt; }, &prop);
         setOnLostFocusCb([this, &prop] { prop = T(m_text); });
         setTextDist(prop());

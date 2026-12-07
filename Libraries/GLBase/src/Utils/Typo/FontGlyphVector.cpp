@@ -252,31 +252,25 @@ int FontGlyphVector::jumpToLine(const int caret_index, const int line_delta) {
     return ci;
 }
 
-int FontGlyphVector::jumpToBeginOfLine(const int caret_index) const {
+int FontGlyphVector::jumpToLineBound(const int caret_index, const int side) const {
     const auto lineIndex = getLineIndexByCharIndex(caret_index);
-
     if (lineIndex < 0 || lineIndex >= static_cast<int>(m_vline.size())) {
         return caret_index;
     }
 
-    if (m_vline[lineIndex].ptr[0] == nullptr) {
+    if (m_vline[lineIndex].ptr[side] == nullptr) {
         return caret_index;
     }
 
-    return m_vline[lineIndex].ptr[0]->characterIdx;
+    return m_vline[lineIndex].ptr[side]->characterIdx;
+}
+
+int FontGlyphVector::jumpToBeginOfLine(const int caret_index) const {
+    return jumpToLineBound(caret_index, 0);
 }
 
 int FontGlyphVector::jumpToEndOfLine(const int caret_index) const {
-    const auto lineIndex = getLineIndexByCharIndex(caret_index);
-    if (lineIndex < 0 || lineIndex >= static_cast<int>(m_vline.size())) {
-        return caret_index;
-    }
-
-    if (m_vline[lineIndex].ptr[1] == nullptr) {
-        return caret_index;
-    }
-
-    return m_vline[lineIndex].ptr[1]->characterIdx;
+    return jumpToLineBound(caret_index, 1);
 }
 
 bool FontGlyphVector::process(Font *font, const vec2 &size, const vec2 &sep, const align textAlignX,
@@ -502,15 +496,8 @@ Fontline *FontGlyphVector::addLine(const procPar& par, const bool eol, const int
 
     if (text_align_x != align::left) {
         Fontdglyph *dg;
-        if (text_align_x == align::center)  { // CENTER
-            const float xo = width * 0.5f - lw * 0.5f;
-            for (const auto &[ptr, w, characterIdx] : inFword) {
-                for (dg = ptr[0]; dg < ptr[1]; dg++) {
-                    dg->pos.x += xo;
-                }
-            }
-        } else if (text_align_x == align::right) {  // RIGHT
-            const float xo = width - lw;
+        if (text_align_x == align::center || text_align_x == align::right) {  // CENTER or RIGHT
+            const float xo = text_align_x == align::center ? width * 0.5f - lw * 0.5f : width - lw;
             for (const auto &[ptr, w, characterIdx] : inFword) {
                 for (dg = ptr[0]; dg < ptr[1]; dg++) {
                     dg->pos.x += xo;

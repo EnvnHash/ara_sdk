@@ -1,4 +1,3 @@
-#include <execution>
 #include "PaintImage.h"
 #include <UISharedRes.h>
 #include <Shaders/ShaderCollector.h>

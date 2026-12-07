@@ -494,16 +494,20 @@ void UIWindow::drawNodeTree() {
 }
 
 void UIWindow::copyToScreen() const {
+    auto blitSceneFbo = [this] {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_sceneFbo->getFbo());
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBlitFramebuffer(0, 0, m_sceneFbo->getWidth(), m_sceneFbo->getHeight(), 0, 0, m_sceneFbo->getWidth(),
+                          m_sceneFbo->getHeight(), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    };
+
     if (m_multisample) {
         if (m_doSwap) {
 #ifdef __APPLE__
             if (!m_glbase->rendererIsIntel()) {
 #endif
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, m_sceneFbo->getFbo());
-                glReadBuffer(GL_COLOR_ATTACHMENT0);
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-                glBlitFramebuffer(0, 0, m_sceneFbo->getWidth(), m_sceneFbo->getHeight(), 0, 0, m_sceneFbo->getWidth(),
-                                  m_sceneFbo->getHeight(), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                blitSceneFbo();
 #ifdef __APPLE__
             } else {
                 m_sceneFbo->unbind();  // also clears depth
@@ -527,11 +531,7 @@ void UIWindow::copyToScreen() const {
 #endif
         }
     } else {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_sceneFbo->getFbo());
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glBlitFramebuffer(0, 0, m_sceneFbo->getWidth(), m_sceneFbo->getHeight(), 0, 0, m_sceneFbo->getWidth(),
-                          m_sceneFbo->getHeight(), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        blitSceneFbo();
     }
 }
 

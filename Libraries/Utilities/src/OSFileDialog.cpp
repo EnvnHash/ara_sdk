@@ -122,47 +122,18 @@ std::string osSaveFileDialog(const vector<pair<string, string>>& fileTypes, HWND
 
 #elif defined(__linux__) && !defined(__ANDROID__)
 
-std::string osOpenFileDialog(const vector<pair<string, string>> &allowedSuffix) {
-    std::string    outFileName;
-    gtk_init(nullptr, nullptr);
-    GtkWidget *dialog = gtk_file_chooser_dialog_new("Open file", nullptr, GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel",
-                                                    GTK_RESPONSE_CANCEL, "Open", GTK_RESPONSE_OK, NULL);
-    for (const auto &ftyp: allowedSuffix | views::values) {
-        GtkFileFilter *filter = gtk_file_filter_new();  // filter 1
-        gtk_file_filter_set_name(filter, ftyp.c_str());
-        gtk_file_filter_add_pattern(filter, ftyp.c_str());
-        gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
-    }
+namespace {
 
-    if (const gint res = gtk_dialog_run(GTK_DIALOG(dialog)); res == GTK_RESPONSE_OK) {
-        const auto chooser  = GTK_FILE_CHOOSER(dialog);
-        char *filename      = gtk_file_chooser_get_filename(chooser);
-        outFileName         = std::string(filename);
-        g_free(filename);
-    }
-
-    gtk_widget_destroy(dialog);
-    while (gtk_events_pending()) {
-        gtk_main_iteration();
-    }
-
-    return outFileName;
+void addGtkFileFilter(GtkWidget *dialog, const std::string &name, const std::string &pattern) {
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, name.c_str());
+    gtk_file_filter_add_pattern(filter, pattern.c_str());
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
 }
 
-std::string osSaveFileDialog(const std::vector<std::pair<std::string, std::string>> &fileTypes) {
-    std::string    outFileName;
-    gtk_init(nullptr, nullptr);
-    GtkWidget *dialog = gtk_file_chooser_dialog_new("Save file", nullptr, GTK_FILE_CHOOSER_ACTION_SAVE, "Cancel",
-                                                    GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
-
-    // Filters
-    for (auto &ftyp : fileTypes) {
-        GtkFileFilter *filter = gtk_file_filter_new();  // filter 1
-        gtk_file_filter_set_name(filter, ftyp.first.c_str());
-        gtk_file_filter_add_pattern(filter, ftyp.second.c_str());
-        gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
-    }
-
+/// runs the dialog, destroys it afterward and returns the chosen file name (empty if canceled)
+std::string runGtkFileDialog(GtkWidget *dialog) {
+    std::string outFileName;
     if (const gint res = gtk_dialog_run(GTK_DIALOG(dialog)); res == GTK_RESPONSE_OK) {
         auto *chooser   = GTK_FILE_CHOOSER(dialog);
         char *filename  = gtk_file_chooser_get_filename(chooser);
@@ -174,7 +145,33 @@ std::string osSaveFileDialog(const std::vector<std::pair<std::string, std::strin
     while (gtk_events_pending()) {
         gtk_main_iteration();
     }
+
     return outFileName;
+}
+
+}  // namespace
+
+std::string osOpenFileDialog(const vector<pair<string, string>> &allowedSuffix) {
+    gtk_init(nullptr, nullptr);
+    GtkWidget *dialog = gtk_file_chooser_dialog_new("Open file", nullptr, GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel",
+                                                    GTK_RESPONSE_CANCEL, "Open", GTK_RESPONSE_OK, NULL);
+    for (const auto &ftyp: allowedSuffix | views::values) {
+        addGtkFileFilter(dialog, ftyp, ftyp);
+    }
+
+    return runGtkFileDialog(dialog);
+}
+
+std::string osSaveFileDialog(const std::vector<std::pair<std::string, std::string>> &fileTypes) {
+    gtk_init(nullptr, nullptr);
+    GtkWidget *dialog = gtk_file_chooser_dialog_new("Save file", nullptr, GTK_FILE_CHOOSER_ACTION_SAVE, "Cancel",
+                                                    GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
+
+    for (auto &ftyp : fileTypes) {
+        addGtkFileFilter(dialog, ftyp.first, ftyp.second);
+    }
+
+    return runGtkFileDialog(dialog);
 }
 
 #elif __APPLE__

@@ -5,7 +5,7 @@
 
 namespace ara::GLBaseUnitTest::GLRendererClassTest {
 
-using namespace std::chrono_literals;
+constexpr std::chrono::milliseconds kPollInterval{2};  // the draw thread is fast, poll more often than the default
 
 /// exposes the process steps
 class TestRenderer : public GLRenderer {
@@ -31,19 +31,6 @@ protected:
     }
 
     void init(bool hidden = true) { ASSERT_TRUE(m_rend.init("renderer", kPos, kSize, hidden)); }
-
-    template <typename P>
-    static bool waitFor(P pred, std::chrono::milliseconds timeout = 3000ms) {
-        const auto end = std::chrono::steady_clock::now() + timeout;
-        while (!pred()) {
-            if (std::chrono::steady_clock::now() > end) {
-                return false;
-            }
-            glfwPollEvents();
-            std::this_thread::sleep_for(2ms);
-        }
-        return true;
-    }
 
     static constexpr glm::ivec2 kPos{100, 100};
     static constexpr glm::ivec2 kSize{320, 240};
@@ -110,17 +97,17 @@ TEST_F(GLRendererClassTest, UpdateRunsDrawStepOnDrawThread) {
     });
     m_rend.setStep(Callbacks, [&] { ++nrCallbacks; });
 
-    ASSERT_TRUE(waitFor([&] { return m_rend.getWin()->isInited(); }));  // draw thread did its first iteration
+    ASSERT_TRUE(waitFor([&] { return m_rend.getWin()->isInited(); }, true, kPollInterval));  // draw thread did its first iteration
     for (int i = 1; i <= 3; i++) {
         m_rend.update();
-        EXPECT_TRUE(waitFor([&] { return nrDraws >= i; })) << "iteration " << i;
+        EXPECT_TRUE(waitFor([&] { return nrDraws >= i; }, true, kPollInterval)) << "iteration " << i;
     }
     EXPECT_NE(drawId.load(), std::this_thread::get_id());
 
     // iterate() without update() runs the callbacks step but not the draw step
     const int draws = nrDraws, cbs = nrCallbacks;
     m_rend.iterate();
-    EXPECT_TRUE(waitFor([&] { return nrCallbacks > cbs; }));
+    EXPECT_TRUE(waitFor([&] { return nrCallbacks > cbs; }, true, kPollInterval));
     EXPECT_EQ(nrDraws, draws);
 }
 

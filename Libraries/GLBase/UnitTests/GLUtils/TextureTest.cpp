@@ -127,6 +127,22 @@ TEST_F(TextureTest, Allocate1DAnd3D) {
     }
 }
 
+/// upload(dataPtr) without a size uploads the whole texture, also for targets with a depth
+TEST_F(TextureTest, UploadWholeLayeredTexture) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{16, 16}));
+    GLBase glbase;
+
+    for (const GLenum target : {GL_TEXTURE_3D, GL_TEXTURE_2D_ARRAY}) {
+        Texture tex(&glbase);
+        ASSERT_NE(tex.allocate3D(2, 2, 3, GL_RGBA8, GL_RGBA, target, GL_UNSIGNED_BYTE), 0u);
+        std::vector<GLubyte> data(2 * 2 * 3 * 4);
+        std::iota(data.begin(), data.end(), 1);
+        tex.upload(data.data());
+        EXPECT_EQ(postGLError(), GL_NO_ERROR) << target;
+        EXPECT_EQ(download<GLubyte>(target, tex.getId(), GL_RGBA, GL_UNSIGNED_BYTE, data.size()), data) << target;
+    }
+}
+
 TEST_F(TextureTest, ClearReleaseAndDestructor) {
     ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{16, 16}));
     GLBase glbase;

@@ -94,19 +94,15 @@ void GLBase::checkCapabilities() {
 #endif
 
     std::stringstream ss;
+    ss << "#version "
+        << std::to_string(m_caps.major_vers)
+        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers / 10 : m_caps.minor_vers)
+        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers % 10 : 0);
 #if defined(ARA_USE_EGL) || defined(ARA_USE_GLES31)
     // note: the precision qualifiers are necessary for GLES!!!
-    ss << "#version "
-        << std::to_string(m_caps.major_vers)
-        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers / 10 : m_caps.minor_vers)
-        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers % 10 : 0)
-        << " es\n#extension GL_EXT_shader_io_blocks : enable\nprecision highp float;\nprecision highp sampler3D;\n";
+    ss << " es\n#extension GL_EXT_shader_io_blocks : enable\nprecision highp float;\nprecision highp sampler3D;\n";
 #else
-    ss << "#version "
-        << std::to_string(m_caps.major_vers)
-        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers / 10 : m_caps.minor_vers)
-        << std::to_string(m_caps.minor_vers > 10 ? m_caps.minor_vers % 10 : 0)
-        << "\n";
+    ss << "\n";
 #endif
     setShaderHeader(ss.str());
 

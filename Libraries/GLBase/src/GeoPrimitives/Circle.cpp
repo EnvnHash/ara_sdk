@@ -49,14 +49,7 @@ Circle::Circle(int nrSegs, float outerRad, float innerRad, float angle, glm::vec
 }
 
 void Circle::init() {
-    GLenum usage = GL_DYNAMIC_DRAW;
-    if (m_instAttribs) {
-        usage = GL_DYNAMIC_DRAW;
-    }
-
-    m_vao = make_unique<VAO>(m_format, usage, m_instAttribs, m_maxNrInstances);
-    m_vao->setStaticColor(m_color);
-    m_vao->uploadMesh(m_mesh.get());
+    createVao(m_format, GL_DYNAMIC_DRAW, m_instAttribs, m_maxNrInstances);
 }
 
 }  // namespace ara

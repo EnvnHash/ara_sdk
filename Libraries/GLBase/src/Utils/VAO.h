@@ -130,6 +130,9 @@ public:
     void                          setStoreMode(GLenum mode) { m_storeMode = mode; }
 
 private:
+    /// appends a VertexAttribute with the standard location and size for the given type to m_attributes
+    void appendStdAttribute(CoordType type);
+
     std::vector<GLuint> m_buffers;
     GLuint              m_elementBuffer     = 0;
     GLuint              m_VAOId             = 0;

@@ -131,11 +131,6 @@ GLuint Texture::loadFromFib(FIBITMAP *pBitmap, GLenum textTarget, int nrMipMaps,
 
     switch (FREE_IMAGE_COLOR_TYPE colorType = FreeImage_GetColorType(pBitmap)) {
         case FIC_MINISBLACK:
-            m_texData.nrChan         = 1;
-            m_texData.format         = GL_RED;
-            m_texData.internalFormat = BPP == 32 ? GL_R32F : BPP == 16 ? GL_R16F : BPP == 8 ? GL_R8 : 0;
-            m_texData.pixelType      = m_texData.internalFormat == GL_R8 ? GL_UNSIGNED_BYTE : GL_FLOAT;
-            break;
         case FIC_MINISWHITE:
             m_texData.nrChan         = 1;
             m_texData.format         = GL_RED;
@@ -692,40 +687,9 @@ GLuint Texture::gen(const GLenum target) {
 }
 
 void Texture::upload(const void *dataPtr) const {
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-
-    // bind to the new texture ID
-    glBindTexture(m_texData.target, m_texData.textureID);
-
-    // Specify the data for the texture
-    switch (m_texData.target) {
-#if !defined(__EMSCRIPTEN__) && !defined(ARA_USE_GLES31)
-        case GL_TEXTURE_1D:
-            glTexSubImage1D(GL_TEXTURE_1D,    // target
-                            0,                // mipmap level
-                            0,                // xoffset
-                            m_texData.width,  // width
-                            m_texData.format, m_texData.pixelType, dataPtr);
-            break;
-#endif
-        default:
-#ifndef __EMSCRIPTEN__
-            glTexSubImage2D(m_texData.target,  // target
-                            0,                 // mipmap level
-                            0, 0,              // x and y offset
-                            m_texData.width,   // width and height
-                            m_texData.height, m_texData.format, m_texData.pixelType, dataPtr);
-#else
-            glTexImage2D(m_texData.target,
-                         mimapLevels,  // nr of mipmap levels
-                         m_texData.internalFormat, m_texData.width, m_texData.height, 0, m_texData.format,
-                         m_texData.type, m_texData.bits);
-#endif
-            break;
-    }
-
-    glBindTexture(m_texData.target, 0);
+    // full texture, the depth is only used by 3D and 2D array textures
+    upload(dataPtr, static_cast<int>(m_texData.width), static_cast<int>(m_texData.height),
+           static_cast<int>(m_texData.depth), 0, 0, 0);
 }
 
 void Texture::upload(const void *dataPtr, const int width, const int height, const int depth, const int xOffs,
@@ -748,26 +712,20 @@ void Texture::upload(const void *dataPtr, const int width, const int height, con
                             dataPtr);
             break;
         case GL_TEXTURE_3D:
-            glTexSubImage3D(GL_TEXTURE_3D,  // target
+        case GL_TEXTURE_2D_ARRAY:
+            glTexSubImage3D(m_texData.target,  // target
                             0,              // mipmap level
                             xOffs, yOffs, zOffs, width, height, depth, uplFormat ? uplFormat : m_texData.format,
                             uplPixType ? uplPixType : m_texData.pixelType, dataPtr);
             break;
 #endif
         default:
-#ifndef __EMSCRIPTEN__
             glTexSubImage2D(m_texData.target,  // target
                             0,                 // mipmap level
                             xOffs, yOffs,      // x and y offset
                             width,             // width and height
                             height, uplFormat ? uplFormat : m_texData.format,
                             uplPixType ? uplPixType : m_texData.pixelType, dataPtr);
-#else
-            glTexImage2D(m_texData.target,
-                         mimapLevels,  // nr of mipmap levels
-                         m_texData.internalFormat, m_texData.width, m_texData.height, 0, m_texData.format,
-                         m_texData.type, m_texData.bits);
-#endif
             break;
     }
 

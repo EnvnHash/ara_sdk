@@ -313,21 +313,16 @@ void Image::updateDrawData() {
 
         // calculate the reference size of the ui element (may differ from
         // m_size in case of content transformation of a parent element)
-        for (int i = 0; i < 2; i++) {
-            m_divRefSize[i] = ((dIt + 3)->pos[i] - dIt->pos[i]) * 0.5f * m_viewPort[i + 2];
-        }
-        m_divRefSize[1] *= -1.f;
+        calcDivRefSize(dIt);
 
         int j = 0;
         for (const auto& it : stdQuadVertices) {
             // since scissoring can't be used in indirect draw mode, it has to be done at this point by adjusting
-            // positions and texture coordinates
-            limitDrawVaoToBounds(dIt, m_divRefSize, m_uvDiff, m_scIndDraw, m_viewPort);  // scissoring
-            dIt->texCoord = it; // only for border calculation
+            // positions and texture coordinates (texCoord only for border calculation)
+            limitQuadVertToBounds(dIt, it, j);
 
             // move texture coordinates, according to geometry limit
             if (m_uvDiff.x != 0.f || m_uvDiff.y != 0.f) {
-                limitTexCoordsToBounds(&dIt->texCoord[0], j, {1.f, 1.f}, m_uvDiff);
                 limitTexCoordsToBounds(&dIt->aux0[0], j, m_uvSize, m_uvDiff);
                 limitTexCoordsToBounds(&dIt->aux0[2], j, m_tuvSize, m_uvDiff);
             }
@@ -345,13 +340,7 @@ void Image::updateDrawData() {
                 dIt->aux2.y = static_cast<float>(m_secSep.y);
                 dIt->aux2.z = m_texUnit;  // texture unit
             } else {
-                dIt->aux1.x = getBorderWidthRel().x;
-                dIt->aux1.y = getBorderWidthRel().y;
-                dIt->aux1.z = getBorderRadiusRel().x;
-                dIt->aux1.w = getBorderRadiusRel().y;
-
-                dIt->aux2.x = getBorderAliasRel().x;
-                dIt->aux2.y = getBorderAliasRel().y;
+                setBorderVaoData(*dIt);
                 dIt->aux2.z = m_texUnit;       // texture unit
                 dIt->aux2.w = static_cast<float>(m_imgFlags);
             }

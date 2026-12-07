@@ -106,6 +106,9 @@ public:
 
     char **parseUriList(char *text, int *count);
 
+    /// sends an XdndFinished client message to the current drag source
+    void sendXdndFinished(long accepted, long action);
+
     void enableCursor();
     void disableCursor();
     void enableRawMouseMotion();

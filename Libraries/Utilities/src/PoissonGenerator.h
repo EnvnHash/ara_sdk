@@ -96,24 +96,19 @@ struct Grid {
         if (minDist.x == minDist.y) {
             return isInNeighbourhood(point, minDist.x);
         } else {
-            const auto g = imageToGrid(point, m_cellSize);
-            constexpr int D = 5;
-
-            for (int x = g.x - D; x <= g.x + D; ++x) {
-                for (int y = g.y - D; y <= g.y + D; ++y) {
-                    if (x >= 0 && x < m_width && y >= 0 && y < m_height) {
-                        const Point P = m_grid[y][x];
-                        if (P.m_valid && std::abs(P.x - point.x) < minDist.x && std::abs(P.y - point.y) < minDist.y) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
+            return anyValidNeighbour(point, [&](const Point& P) {
+                return std::abs(P.x - point.x) < minDist.x && std::abs(P.y - point.y) < minDist.y;
+            });
         }
    }
 
     [[nodiscard]] bool isInNeighbourhood(const Point& point, float minDist) const {
+        return anyValidNeighbour(point, [&](const Point& P) { return getDistance(P, point) < minDist; });
+    }
+
+    /// true if any valid grid point in the neighbourhood of point satisfies pred
+    template <typename Pred>
+    [[nodiscard]] bool anyValidNeighbour(const Point& point, Pred&& pred) const {
         const auto g = imageToGrid(point, m_cellSize);
         constexpr int D = 5;
 
@@ -121,7 +116,7 @@ struct Grid {
             for (int y = g.y - D; y <= g.y + D; ++y) {
                 if (x >= 0 && x < m_width && y >= 0 && y < m_height) {
                     const Point P = m_grid[y][x];
-                    if (P.m_valid && getDistance(P, point) < minDist) {
+                    if (P.m_valid && pred(P)) {
                         return true;
                     }
                 }

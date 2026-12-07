@@ -39,57 +39,6 @@ void catmullRomCentriCalcCoeff(SplineSegment &seg, vec2 **points, float tension)
     seg.d = *points[1];
 }
 
-void catmullRomCentriCalcCoeff2(SplineSegment *seg, vector<vec2> *points) {
-    float dX, dY, t0, t1, t2, t3, f;
-    float alpha = 0.25f;
-
-    t0 = 0.0f;
-    dX = points->at(1).x - points->at(0).x;
-    dY = points->at(1).y - points->at(0).y;
-    t1 = t0 + std::max(std::pow((dX * dX + dY * dY), alpha), static_cast<float>(1e-7));
-    dX = points->at(2).x - points->at(1).x;
-    dY = points->at(2).y - points->at(1).y;
-    t2 = t1 + std::max(std::pow((dX * dX + dY * dY), alpha), static_cast<float>(1e-7));
-    dX = points->at(3).x - points->at(2).x;
-    dY = points->at(3).y - points->at(2).y;
-    t3 = t2 + std::max(std::pow((dX * dX + dY * dY), alpha), static_cast<float>(1e-7));
-
-    float t01 = t0 - t1;
-    float t02 = t0 - t2;
-    float t03 = t0 - t3;
-    float t12 = t1 - t2;
-    float t13 = t1 - t3;
-    float t21 = t2 - t1;
-    float t23 = t2 - t3;
-    float t32 = t3 - t2;
-
-    f = t01 * t02 * t13 * t32;
-
-    seg->d.x = points->at(1).x;
-    seg->c.x =
-        (t13 * t23 *
-         (points->at(0).x * t12 * t12 + points->at(1).x * t02 * (t0 - 2.0f * t1 + t2) - points->at(2).x * t01 * t01)) /
-        f;
-    seg->b.x = (t21 * (2.0f * points->at(0).x * t12 * t13 * t23 + points->at(1).x * (t0 + t1 - 2.0f * t3) * t02 * t32 +
-                       t01 * (points->at(2).x * (t0 + t2 - 2.0f * t3) * t13 + points->at(3).x * t02 * t21))) /
-               f;
-    seg->a.x = (t12 * (points->at(0).x * t12 * t13 * t23 + points->at(1).x * t02 * t03 * t32 +
-                       t01 * (points->at(2).x * t03 * t13 + points->at(3).x * t02 * t21))) /
-               f;
-
-    seg->d.y = points->at(1).y;
-    seg->c.y =
-        (t13 * t23 *
-         (points->at(0).y * t12 * t12 + points->at(1).y * t02 * (t0 - 2.0f * t1 + t2) - points->at(2).y * t01 * t01)) /
-        f;
-    seg->b.y = (t21 * (2.0f * points->at(0).y * t12 * t13 * t23 + points->at(1).y * (t0 + t1 - 2.0f * t3) * t02 * t32 +
-                       t01 * (points->at(2).y * (t0 + t2 - 2.0f * t3) * t13 + points->at(3).y * t02 * t21))) /
-               f;
-    seg->a.y = (t12 * (points->at(0).y * t12 * t13 * t23 + points->at(1).y * t02 * t03 * t32 +
-                       t01 * (points->at(2).y * t03 * t13 + points->at(3).y * t02 * t21))) /
-               f;
-}
-
 void catmullRomCentriCalcCoeff2(SplineSegment &seg, vec2 **points) {
     float dX, dY, t0, t1, t2, t3, f;
     float alpha = 0.25f;
@@ -137,6 +86,11 @@ void catmullRomCentriCalcCoeff2(SplineSegment &seg, vec2 **points) {
     seg.a.y = (t12 * (points[0]->y * t12 * t13 * t23 + points[1]->y * t02 * t03 * t32 +
                       t01 * (points[2]->y * t03 * t13 + points[3]->y * t02 * t21))) /
               f;
+}
+
+void catmullRomCentriCalcCoeff2(SplineSegment *seg, vector<vec2> *points) {
+    vec2 *pts[4] = {&points->at(0), &points->at(1), &points->at(2), &points->at(3)};
+    catmullRomCentriCalcCoeff2(*seg, pts);
 }
 
 void catmullRomCentri(std::vector<glm::vec2> &inPoints, std::vector<glm::vec2> &outPoints, unsigned int dstNrPoints,

@@ -61,5 +61,8 @@ public:
     std::unique_ptr<VAO>  m_vao;
     glm::vec4             m_color{};
     const char           *m_format = nullptr;
+protected:
+    /// creates m_vao with the given parameters, sets m_color as static color and uploads m_mesh
+    void createVao(const char *format, GLenum usage, std::vector<CoordType> *instAttribs, int maxNrInstances);
 };
 }  // namespace ara

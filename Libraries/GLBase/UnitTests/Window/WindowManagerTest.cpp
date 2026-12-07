@@ -2,22 +2,6 @@
 
 namespace ara::GLBaseUnitTest::WindowManagerTest {
 
-using namespace std::chrono_literals;
-
-/// polls glfw events until pred() is true or the timeout elapsed
-template <typename P>
-static bool waitFor(P pred, std::chrono::milliseconds timeout = 3000ms) {
-    const auto end = std::chrono::steady_clock::now() + timeout;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        glfwPollEvents();
-        std::this_thread::sleep_for(5ms);
-    }
-    return true;
-}
-
 class WindowManagerTest : public GLBaseTest {
 protected:
     void SetUp() override { m_wm = std::make_unique<WindowManager>(nullptr); }  // initializes glfw

@@ -22,7 +22,7 @@ using namespace std;
 
 namespace ara {
 
-SPSkyBox::SPSkyBox(sceneData* sd) : ShaderProto(sd) {
+SPSkyBox::SPSkyBox(sceneData* sd) : ShaderProtoScenePass(sd) {
     s_name    = getTypeName<SPSkyBox>();
     m_cubeTex = make_unique<Texture>(sd->glbase);
 
@@ -105,8 +105,6 @@ void SPSkyBox::rebuildShader(uint32_t nrCameras) {
     s_shader = s_shCol->add(s_name + "_" + std::to_string(nrCameras), vert, geom, frag);
 }
 
-void SPSkyBox::clear(renderPass pass) {}
-
 void SPSkyBox::sendPar(CameraSet* cs, double time, SceneNode* node, SceneNode* parent, renderPass pass, uint loopNr) {
     ShaderProto::sendPar(cs, time, node, parent, pass);
 
@@ -116,14 +114,6 @@ void SPSkyBox::sendPar(CameraSet* cs, double time, SceneNode* node, SceneNode* p
     }
 }
 
-bool SPSkyBox::begin(CameraSet* cs, renderPass pass, uint loopNr) {
-    if (pass == renderPass::scene && s_shader) {
-        s_shader->begin();
-        return true;
-    }
-    return false;
-}
-
 bool SPSkyBox::end(renderPass pass, uint loopNr) {
     if (pass == renderPass::scene && s_shader) {
         Shaders::end();
@@ -131,17 +121,4 @@ bool SPSkyBox::end(renderPass pass, uint loopNr) {
     }
     return false;
 }
-
-Shaders* SPSkyBox::getShader(renderPass pass, uint loopNr) {
-    return pass == renderPass::scene && s_shader ? s_shader : nullptr;
-}
-
-void SPSkyBox::setScreenSize(uint width, uint height) {
-    s_scrWidth = width, s_scrHeight = height;
-}
-
-void SPSkyBox::setNrCams(int nrCams) {
-    rebuildShader(nrCams);
-}
-
 }  // namespace ara

@@ -124,6 +124,8 @@ public:
 private:
     /// reads back the attachment into a newly allocated bitmap. Needs the GL context. Caller owns the bitmap.
     FIBITMAP* downloadToBitmap(size_t attachNr, GLenum intFormat);
+    /// attaches m_textures[0] as GL_COLOR_ATTACHMENT0 to the currently bound framebuffer, depending on m_target
+    void attachFirstColorTexture() const;
 
     bool m_hasDepthBuf = false;
     bool m_layered = false;

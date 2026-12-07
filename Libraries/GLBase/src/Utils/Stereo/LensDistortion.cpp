@@ -80,7 +80,7 @@ Mesh &LensDistortion::getDistortionMesh(stereoEye eye) const {
     return eye == stereoEye::left ? m_left_mesh->getMesh() : m_right_mesh->getMesh();
 }
 
-std::array<float, 2> LensDistortion::distortedUvForUndistortedUv(const std::array<float, 2> &in, stereoEye eye) const {
+std::array<float, 2> LensDistortion::mapUv(const std::array<float, 2> &in, stereoEye eye, bool inverse) const {
     if (m_screen_meters.x == 0 || m_screen_meters.y == 0) {
         return {0, 0};
     }
@@ -89,36 +89,29 @@ std::array<float, 2> LensDistortion::distortedUvForUndistortedUv(const std::arra
 
     calculateViewportParameters(eye, m_fov[static_cast<int>(eye)], &screen_params, &texture_params);
 
-    // Convert input from normalized [0, 1] screen coordinates to eye-centered tan angle units.
-    std::array<float, 2> undistorted_uv_tanangle = {in[0] * screen_params.width - screen_params.x_eye_offset,
-                                                    in[1] * screen_params.height - screen_params.y_eye_offset};
+    const auto &src = inverse ? texture_params : screen_params;
+    const auto &dst = inverse ? screen_params : texture_params;
 
-    auto distorted_uv_tanangle = m_distortion->Distort(undistorted_uv_tanangle);
+    // Convert input from normalized [0, 1] source space to eye-centered tan angle units.
+    std::array<float, 2> src_uv_tanangle = {in[0] * src.width - src.x_eye_offset,
+                                            in[1] * src.height - src.y_eye_offset};
 
-    // Convert output from tanangle units to normalized [0, 1] pre distort texture space.
-    return {(distorted_uv_tanangle[0] + texture_params.x_eye_offset) / texture_params.width,
-            (distorted_uv_tanangle[1] + texture_params.y_eye_offset) / texture_params.height};
+    auto dst_uv_tanangle = inverse ? m_distortion->DistortInverse(src_uv_tanangle)
+                                   : m_distortion->Distort(src_uv_tanangle);
+
+    // Convert output from tan angle units to normalized [0, 1] destination space.
+    return {(dst_uv_tanangle[0] + dst.x_eye_offset) / dst.width,
+            (dst_uv_tanangle[1] + dst.y_eye_offset) / dst.height};
+}
+
+std::array<float, 2> LensDistortion::distortedUvForUndistortedUv(const std::array<float, 2> &in, stereoEye eye) const {
+    // screen space -> pre distort texture space, through the forward distort function
+    return mapUv(in, eye, false);
 }
 
 std::array<float, 2> LensDistortion::undistortedUvForDistortedUv(const std::array<float, 2> &in, stereoEye eye) const {
-    if (m_screen_meters.x == 0 || m_screen_meters.y == 0) {
-        return {0, 0};
-    }
-
-    ViewportParams screen_params{}, texture_params{};
-
-    calculateViewportParameters(eye, m_fov[static_cast<int>(eye)], &screen_params, &texture_params);
-
-    // Convert input from normalized [0, 1] pre distort texture space to eye-centered tan angle units.
-    std::array distorted_uv_tanangle = {in[0] * texture_params.width - texture_params.x_eye_offset,
-                                        in[1] * texture_params.height - texture_params.y_eye_offset};
-
-    std::array<float, 2> undistorted_uv_tanangle = m_distortion->DistortInverse(distorted_uv_tanangle);
-
-    // Convert output from tan angle units to normalized [0, 1] screen
-    // coordinates.
-    return {(undistorted_uv_tanangle[0] + screen_params.x_eye_offset) / screen_params.width,
-            (undistorted_uv_tanangle[1] + screen_params.y_eye_offset) / screen_params.height};
+    // pre distort texture space -> screen space, through the inverse distort function
+    return mapUv(in, eye, true);
 }
 
 std::array<float, 4> LensDistortion::calculateFov(const PolynomialRadialDistortion &distortion,

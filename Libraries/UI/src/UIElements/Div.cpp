@@ -51,30 +51,15 @@ void Div::updateDrawData() {
 
         dIt = m_indDrawBlock.vaoData.begin();
 
-        for (int i = 0; i < 2; i++) {
-            m_divRefSize[i] = ((dIt + 3)->pos[i] - dIt->pos[i]) * 0.5f * m_viewPort[i + 2];
-        }
-
-        m_divRefSize[1] *= -1.f;
+        calcDivRefSize(dIt);
 
         int i = 0;
-        vec2 uvSize {1.f, 1.f};
         for (auto &it : stdQuadVertices) {
-            limitDrawVaoToBounds(dIt, m_divRefSize, m_uvDiff, m_scIndDraw, m_viewPort);  // scissoring
-            dIt->texCoord = it;
-
-            if (m_uvDiff.x != 0.f || m_uvDiff.y != 0.f) {
-                limitTexCoordsToBounds(&dIt->texCoord[0], i, uvSize, m_uvDiff);
-            }
+            limitQuadVertToBounds(dIt, it, i);
 
             dIt->color  = m_bgColor;
             dIt->aux0   = m_borderColor;
-            dIt->aux1.x = getBorderWidthRel().x;
-            dIt->aux1.y = getBorderWidthRel().y;
-            dIt->aux1.z = getBorderRadiusRel().x;
-            dIt->aux1.w = getBorderRadiusRel().y;
-            dIt->aux2.x = getBorderAliasRel().x;
-            dIt->aux2.y = getBorderAliasRel().y;
+            setBorderVaoData(*dIt);
             dIt->aux2.z = m_excludeFromObjMap ? 0.f : static_cast<float>(m_objIdMin); // obsolete
             dIt->aux2.w = m_zPos; // obsolete
             dIt->aux3.x = 0.f;  // type indicator (0=Div)
@@ -84,6 +69,47 @@ void Div::updateDrawData() {
             ++i;
         }
     }
+}
+
+void Div::calcDivRefSize(const std::vector<DivVaoData>::iterator& dIt) {
+    for (int i = 0; i < 2; i++) {
+        m_divRefSize[i] = ((dIt + 3)->pos[i] - dIt->pos[i]) * 0.5f * m_viewPort[i + 2];
+    }
+    m_divRefSize[1] *= -1.f;
+}
+
+void Div::limitQuadVertToBounds(const std::vector<DivVaoData>::iterator& dIt, const vec2& stdQuadVert, int32_t ind) {
+    limitDrawVaoToBounds(dIt, m_divRefSize, m_uvDiff, m_scIndDraw, m_viewPort);  // scissoring
+    dIt->texCoord = stdQuadVert;
+
+    if (m_uvDiff.x != 0.f || m_uvDiff.y != 0.f) {
+        limitTexCoordsToBounds(&dIt->texCoord[0], ind, {1.f, 1.f}, m_uvDiff);
+    }
+}
+
+void Div::setBorderVaoData(DivVaoData& v) {
+    v.aux1.x = getBorderWidthRel().x;
+    v.aux1.y = getBorderWidthRel().y;
+    v.aux1.z = getBorderRadiusRel().x;
+    v.aux1.w = getBorderRadiusRel().y;
+    v.aux2.x = getBorderAliasRel().x;
+    v.aux2.y = getBorderAliasRel().y;
+}
+
+void Div::setMouseCursorPos(const glm::vec2& pos, const glm::vec2& contentScale) const {
+#ifdef ARA_USE_GLFW
+    runOnMainThread([this, pos] {  // copy, the callback may run deferred
+        glfwSetCursorPos(getWindow()->getWinHandle()->getCtx(), pos.x, pos.y);
+        return true;
+    });
+#elif _WIN32
+    glm::vec2 winOffs;
+    if (getWindow()->extGetWinOffs()) winOffs = getWindow()->extGetWinOffs()();
+
+    // in contrast to GLFW this must be relative to the screen not the window
+    SetCursorPos(static_cast<int>(winOffs.x + pos.x * contentScale.x),
+                 static_cast<int>(winOffs.y + pos.y * contentScale.y));
+#endif
 }
 
 void Div::pushVaoUpdtOffsets() {

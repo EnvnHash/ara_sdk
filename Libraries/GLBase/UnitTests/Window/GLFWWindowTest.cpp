@@ -4,22 +4,6 @@
 
 namespace ara::GLBaseUnitTest::GLFWWindowTest {
 
-using namespace std::chrono_literals;
-
-/// polls glfw events until pred() is true or the timeout elapsed. X11 window changes are asynchronous
-template <typename P>
-static bool waitFor(P pred, std::chrono::milliseconds timeout = 3000ms) {
-    const auto end = std::chrono::steady_clock::now() + timeout;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        glfwPollEvents();
-        std::this_thread::sleep_for(5ms);
-    }
-    return true;
-}
-
 class GLFWWindowTest : public GLBaseTest {
 protected:
     void create(glWinPar gp = {}) {

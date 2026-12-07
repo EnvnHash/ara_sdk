@@ -27,11 +27,15 @@ namespace ara {
    existed */
 bool GLRenderer::init(const std::string& name, glm::ivec2 pos, glm::ivec2 dimension, bool hidden) {
 #ifdef ARA_USE_GLFW
+    if (!m_glbase) {
+        return false;  // the window is created through GLBase's window manager
+    }
+
     bool restartGlBaseLoop = false;
 
     // check if GLBase renderloop is running, if this is the case, stop it and
     // start it later again. Otherwise context sharing will fail
-    if (m_glbase && m_glbase->isRunning()) {
+    if (m_glbase->isRunning()) {
         restartGlBaseLoop = true;
         m_glbase->stopProcCallbackLoop();
     }
@@ -68,7 +72,7 @@ bool GLRenderer::init(const std::string& name, glm::ivec2 pos, glm::ivec2 dimens
         s_inited = true;
     }
 
-    if (restartGlBaseLoop && m_glbase) {
+    if (restartGlBaseLoop) {
         if (!s_inited) {
             glfwMakeContextCurrent(nullptr);
         }

@@ -22,6 +22,30 @@ using json = nlohmann::json;
 
 namespace ara {
 
+namespace {
+
+template <typename WriteFunc>
+void setCommonCurlOptions(CURL *curl, const std::string &url, WriteFunc writeFunc, RestClient *client, long timeout) {
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeFunc);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &RestClient::progress_callback);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, static_cast<void *>(client));
+    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+}
+
+// add the call to the queue, if there is no pending call with the same url
+void enqueueUniqueUrl(std::list<RestCall> &queue, RestCall &&call) {
+    if (ranges::find_if(queue, [&call](const RestCall &rc) { return rc.url == call.url; }) == queue.end()) {
+        queue.emplace_back(std::move(call));
+    }
+}
+
+}  // namespace
+
 RestClient::RestClient() = default;
 
 void RestClient::init() {
@@ -103,15 +127,7 @@ RestCallResult RestClient::procCall(const RestCallCbData &rc) {
     if (curl) {
         // curl_easy_setopt(m_curl, CURLOPT_VERBOSE, 1L);
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-        curl_easy_setopt(curl, CURLOPT_URL, rc.url.c_str());
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &RestClient::curlWriter);
-        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &RestClient::progress_callback);
-        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, static_cast<void *>(this));
-        curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        setCommonCurlOptions(curl, rc.url, &RestClient::curlWriter, this, 10L);
         if (rc.callType == restCallType::post) curl_easy_setopt(curl, CURLOPT_POST, 1L);
         if (rc.callType == restCallType::get) curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
 
@@ -177,15 +193,7 @@ RestCallResult RestClient::procDownloadBuffer(const RestCallCbData &rc) {
 
     if (curl && rc.dstBuffer) {
         // curl_easy_setopt(m_curl, CURLOPT_VERBOSE, 1L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-        curl_easy_setopt(curl, CURLOPT_URL, rc.url.c_str());
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &RestClient::curlWriter);
-        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &RestClient::progress_callback);
-        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, static_cast<void *>(this));
-        curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        setCommonCurlOptions(curl, rc.url, &RestClient::curlWriter, this, 10L);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, rc.dstBuffer);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, "libcurl-agent/1.0");
 
@@ -221,15 +229,7 @@ RestCallResult RestClient::procDownloadFile(const RestCallCbData &rc) {
 
     if (curl && !rc.dstPath.empty()) {
         // curl_easy_setopt(m_curl, CURLOPT_VERBOSE, 1L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-        curl_easy_setopt(curl, CURLOPT_URL, rc.url.c_str());
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &RestClient::curlWriteFile);
-        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &RestClient::progress_callback);
-        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, static_cast<void *>(this));
-        curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        setCommonCurlOptions(curl, rc.url, &RestClient::curlWriteFile, this, 8L);
 
         if (FILE *fp = fopen(rc.dstPath.c_str(), "wb")) {
             curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
@@ -321,27 +321,21 @@ void RestClient::call(json &&params, std::string url, restCallType callType, std
 
 void RestClient::call(std::string url, restCallType callType, std::function<void(json)> cb) {
     std::unique_lock<std::mutex> l(m_procCallMtx);
-    if (ranges::find_if(m_callQueue, [url](const RestCall &rc) { return rc.url == url; }) ==
-        m_callQueue.end())
-        m_callQueue.emplace_back(RestCall{std::move(url), callType, std::move(cb)});
+    enqueueUniqueUrl(m_callQueue, RestCall{std::move(url), callType, std::move(cb)});
 
     m_procQueueCond.notify();
 }
 
 void RestClient::call(std::string url, std::string *dstBuffer, restCallType callType, std::function<void(json)> cb) {
     std::unique_lock<std::mutex> l(m_procCallMtx);
-    if (ranges::find_if(m_callQueue, [url](const RestCall &rc) { return rc.url == url; }) ==
-        m_callQueue.end())
-        m_callQueue.emplace_back(RestCall{std::move(url), callType, std::move(cb), false, nullptr, dstBuffer});
+    enqueueUniqueUrl(m_callQueue, RestCall{std::move(url), callType, std::move(cb), false, nullptr, dstBuffer});
 
     m_procQueueCond.notify();
 }
 
 void RestClient::call(std::string url, std::string dstPath, restCallType callType, std::function<void(json)> cb) {
     std::unique_lock<std::mutex> l(m_procCallMtx);
-    if (ranges::find_if(m_callQueue, [url](const RestCall &rc) { return rc.url == url; }) ==
-        m_callQueue.end())
-        m_callQueue.emplace_back(RestCall{std::move(url), callType, std::move(cb), false, nullptr, nullptr, std::move(dstPath)});
+    enqueueUniqueUrl(m_callQueue, RestCall{std::move(url), callType, std::move(cb), false, nullptr, nullptr, std::move(dstPath)});
 
     m_procQueueCond.notify();
 }

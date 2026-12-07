@@ -235,56 +235,41 @@ static float getRandF(const float min, const float max) {
     return static_cast<float>(dis(gen));
 }
 
+// linear interpolation between the array values at the indices next to fInd, get(i) returns the value at index i
+// fInd ranges from 0.0f to arraySize
+template <typename Getter>
+static float interpolValAt(const float fInd, const int arraySize, Getter&& get) {
+    const auto lowerInd = static_cast<int>(std::floor(fInd));
+    const auto upperInd = static_cast<int>(std::min(static_cast<float>(lowerInd + 1), static_cast<float>(arraySize) - 1.0f));
+
+    if (const auto weight = fInd - static_cast<float>(lowerInd); weight == 0.0) {
+        return get(lowerInd);
+    } else {
+        return get(lowerInd) * (1.0f - weight) + get(upperInd) * weight;
+    }
+}
+
+// maps an index in the range 0-1 to the range 0.0f to arraySize - 1
+static float normIndexToArrayIndex(const float inInd, const int arraySize) {
+    return std::fmod(inInd, 1.0f) * (static_cast<float>(arraySize) - 1.0f);
+}
+
 // calculates value in between the indices of an array
 // inInd ranges from 0.0f to arraySize
 static float interpolVal(const float inInd, const int arraySize, const float *array) {
-    float outVal   = 0.0f;
-    const auto lowerInd = static_cast<int>(std::floor(inInd));
-    const auto upperInd = static_cast<int>(std::min(static_cast<float>(lowerInd + 1), static_cast<float>(arraySize - 1)));
-
-    if (const auto weight   = inInd - static_cast<float>(lowerInd); weight == 0.0) {
-        outVal = array[lowerInd];
-    } else {
-        outVal = array[lowerInd] * (1.0f - weight) + array[upperInd] * weight;
-    }
-    return outVal;
+    return interpolValAt(inInd, arraySize, [array](int i) { return array[i]; });
 }
 
 // calculates value in between the indices of an array
 // index ranges from 0-1
 static float interpolVal2(const float inInd, const int arraySize, const float *array) {
-    float outVal     = 0.0f;
-    const auto  fArraySize = static_cast<float>(arraySize);
-    const float fInd       = std::fmod(inInd, 1.0f) * (fArraySize - 1.0f);
-
-    const auto lowerInd = static_cast<int>(std::floor(fInd));
-    const auto upperInd = static_cast<int>(std::min(static_cast<float>(lowerInd + 1), fArraySize - 1.0f));
-
-    if (const auto weight   = fInd - static_cast<float>(lowerInd); weight == 0.0) {
-        outVal = array[lowerInd];
-    } else {
-        outVal = array[lowerInd] * (1.0f - weight) + array[upperInd] * weight;
-    }
-    return outVal;
+    return interpolValAt(normIndexToArrayIndex(inInd, arraySize), arraySize, [array](int i) { return array[i]; });
 }
 
 // calculates value in between the indices of an array
 // enter index ranges from 0-1
 static float interpolVal(const float inInd, const int arraySize, const std::vector<float> *array) {
-    float outVal     = 0.0f;
-    const auto  fArraySize = static_cast<float>(arraySize);
-    const float fInd       = std::fmod(inInd, 1.0f) * (fArraySize - 1.0f);
-
-    const auto lowerInd = static_cast<int>(std::floor(fInd));
-    const auto upperInd = static_cast<int>(std::min(static_cast<float>(lowerInd + 1), fArraySize - 1.0f));
-
-    if (const auto weight   = fInd - static_cast<float>(lowerInd); weight == 0.0) {
-        outVal = array->at(lowerInd);
-    } else {
-        outVal = array->at(lowerInd) * (1.0f - weight) + array->at(upperInd) * weight;
-    }
-
-    return outVal;
+    return interpolValAt(normIndexToArrayIndex(inInd, arraySize), arraySize, [array](int i) { return array->at(i); });
 }
 
 static std::string formatFileTime(const std::filesystem::file_time_type& time) {

@@ -40,5 +40,12 @@ public:
     float s_fov = 45.f;
 
     std::atomic<bool> s_needsRecalc = true;
+
+protected:
+    /// set the light properties common to spot-like lights (position, attenuation, cone, directions, light mode)
+    void setSpotLightProps(float lightMode);
+
+    /// matrix to remap [-1, 1] clip space to [0, 1] texture space
+    static glm::mat4 getScaleBiasMatrix();
 };
 }  // namespace ara
