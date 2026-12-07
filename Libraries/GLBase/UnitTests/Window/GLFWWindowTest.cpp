@@ -117,7 +117,9 @@ TEST_F(GLFWWindowTest, MakeCurrent) {
     EXPECT_EQ(glfwGetCurrentContext(), nullptr);
     m_win.makeCurrent();
     EXPECT_EQ(glfwGetCurrentContext(), m_win.getCtx());
-    EXPECT_EQ(m_win.getNativeCtx(), static_cast<void*>(glXGetCurrentContext()));
+#if defined(_WIN32) || (defined(__linux__) && !defined(ARA_USE_GLES31))
+    EXPECT_EQ(m_win.getNativeCtx(), GLBase::getGLCtx().ctx);  // native handle is only set for WGL and GLX
+#endif
 }
 
 /// glfw callbacks can't be triggered from outside, but the ones installed by GLFWWindow::init can be retrieved

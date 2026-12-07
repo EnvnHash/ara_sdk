@@ -220,22 +220,34 @@ TEST_F(GLBaseClassTest, ContextList) {
 }
 
 TEST_F(GLBaseClassTest, GetAndSwitchNativeContext) {
+#if defined(_WIN32) || (defined(__linux__) && !defined(ARA_USE_GLES31))
     ASSERT_TRUE(m_glbase.init(false));
     m_glbase.makeCurrent();
     auto hnd = GLBase::getGLCtx();
     EXPECT_EQ(hnd.ctx, m_glbase.getNativeCtxHandle());
-    EXPECT_NE(hnd.drawable, 0u);
+#ifdef __linux__
+    EXPECT_NE(hnd.drawable, 0u);  // only set for GLX
+#endif
 
     GLFWWindow::makeNoneCurrent();
     EXPECT_EQ(GLBase::getGLCtx().ctx, nullptr);
 
     GLNativeCtxHnd none;
     GLBase::switchCtx(none);  // null context: no-op
-    EXPECT_EQ(glXGetCurrentContext(), nullptr);
+    EXPECT_EQ(GLBase::getGLCtx().ctx, nullptr);
 
     GLBase::switchCtx(hnd);
-    EXPECT_EQ(static_cast<void*>(glXGetCurrentContext()), hnd.ctx);
-    glXMakeCurrent(static_cast<Display*>(hnd.deviceHandle), None, nullptr);  // glfw doesn't know about this context
+    EXPECT_EQ(GLBase::getGLCtx().ctx, hnd.ctx);
+
+    // glfw doesn't know about this context, release it natively
+#ifdef _WIN32
+    wglMakeCurrent(nullptr, nullptr);
+#else
+    glXMakeCurrent(static_cast<Display*>(hnd.deviceHandle), None, nullptr);
+#endif
+#else
+    GTEST_SKIP() << "GLBase::getGLCtx / switchCtx are only implemented for WGL and GLX";
+#endif
 }
 
 TEST_F(GLBaseClassTest, ResourcePaths) {
