@@ -53,7 +53,7 @@ InfoDialog::InfoDialog(const UIWindowParams& params) : UIWindow(params) {
         closeAsync();
     });
 
-    addGlobalMouseDownLeftCb(this, [this](hidData&) {
+    addGlobalHidCb(hidEvent::MouseDownLeft, this, [this](hidData&) {
         if (m_diagType == infoDiagType::info){
             closeAsync();
         }

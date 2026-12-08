@@ -830,9 +830,7 @@ void UIWindow::onKeyDown(const int keyNum, const bool shiftPressed, const bool c
         }
     }
 
-    for (auto &it : m_globalKeyDownCb | views::values) {
-        it(m_hidData);
-    }
+    callGlobalHidCb(hidEvent::KeyDown);
 }
 
 void UIWindow::onKeyUp(const int keyNum, const bool shiftReleased, const bool ctrlReleased, const bool altReleased) {
@@ -856,9 +854,7 @@ void UIWindow::onKeyUp(const int keyNum, const bool shiftReleased, const bool ct
         }
     }
 
-    for (auto &it : m_globalKeyUpCb | views::values) {
-        it(m_hidData);
-    }
+    callGlobalHidCb(hidEvent::KeyUp);
 }
 
 void UIWindow::onChar(const unsigned int codepoint) {
@@ -937,9 +933,7 @@ void UIWindow::onMouseDownLeft(const float xPos, const float yPos, const bool sh
     m_hidData.movedPix.y    = 0.f;
 
     // callbacks that are not related to a specific UINode
-    for (auto &it : m_globalMouseDownLeftCb | views::values) {
-        it(m_hidData);
-    }
+    callGlobalHidCb(hidEvent::MouseDownLeft);
 
     m_draggingNodeTree.clear();
     ranges::copy(m_opi.localTree, back_inserter(m_draggingNodeTree));
@@ -987,9 +981,7 @@ void UIWindow::onMouseUpLeft() {
     m_hidData.consumed      = false;
 
     // callbacks that are not related to a specific UINode
-    for (const auto &it : m_globalMouseUpLeftCb | views::values)  {
-        it(m_hidData);
-    }
+    callGlobalHidCb(hidEvent::MouseUpLeft);
 
     // in case an object id changed during mouseDrag explicitly call the mouseup on this element
     if (m_hidData.dragging && m_draggingNode && !m_draggingNode->isHIDBlocked()) {
@@ -1022,15 +1014,7 @@ void UIWindow::onMouseDown(const hidEvent evt, const float xPos, const float yPo
     fillHidData(evt, xPos, yPos, shiftPressed, ctrlPressed, altPressed);
 
     // callbacks that are not related to a specific UINode
-    if (evt == hidEvent::MouseDownMiddle) {
-        for (const auto &it : m_globalMouseDownMiddleCb | views::values) {
-            it(m_hidData);
-        }
-    } else if (evt == hidEvent::MouseDownRight) {
-        for (const auto &it : m_globalMouseDownRightCb | views::values) {
-            it(m_hidData);
-        }
-    }
+    callGlobalHidCb(evt);
 
     m_draggingNodeTree.clear();
     ranges::copy(m_opi.localTree, back_inserter(m_draggingNodeTree));
@@ -1052,6 +1036,9 @@ void UIWindow::onMouseDownRight(const float xPos, const float yPos, const bool s
 
 void UIWindow::onMouseUp(const hidEvent evt) {
     m_hidData.releasedObjId = m_hidData.objId;
+
+    // callbacks that are not related to a specific UINode
+    callGlobalHidCb(evt);
 
     // in case an object id changed during mouseDrag explicitly call the mouseup on this element
     if (m_hidData.dragging && m_draggingNode && !m_draggingNode->isHIDBlocked()) {
@@ -1105,9 +1092,7 @@ void UIWindow::onMouseMove(const float xPos, const float yPos, ushort _mode) {
     m_hidData.newNode = static_cast<void *>(foundNode);
     m_hidData.movedPix = m_hidData.mousePos - m_mouseDownPos;
 
-    for (auto &it : m_globalMouseMoveCb | views::values) {
-        it(m_hidData);
-    }
+    callGlobalHidCb(hidEvent::MouseMove);
 
     // if the mouse moved to another UiNode, advise the old node of this event
     if (m_lastHoverFound
@@ -1227,7 +1212,7 @@ void UIWindow::onSetViewport(const int x, const int y, const int width, const in
 }
 
 void UIWindow::onNodeRemove(UINode *node) {
-    removeGlobalMouseDownLeftCb(node);
+    removeGlobalHidCb(hidEvent::MouseDownLeft, node);
 
     if (m_inputFocusNode && m_inputFocusNode == node) {
         m_inputFocusNode = nullptr;
@@ -1400,107 +1385,9 @@ void UIWindow::removeGlobalSetViewportCb(void* ptr) {
     }
 }
 
-void UIWindow::addGlobalMouseDownLeftCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseDownLeftCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseDownLeftCb(void* ptr) {
-    if (m_globalMouseDownLeftCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseDownLeftCb.find(ptr); it != m_globalMouseDownLeftCb.end()) {
-        m_globalMouseDownLeftCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalMouseUpLeftCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseUpLeftCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseUpLeftCb(void* ptr) {
-    if (m_globalMouseUpLeftCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseUpLeftCb.find(ptr); it != m_globalMouseUpLeftCb.end()) {
-        m_globalMouseUpLeftCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalMouseDownMiddleCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseDownMiddleCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseDownMiddleCb(void* ptr) {
-    if (m_globalMouseDownMiddleCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseDownMiddleCb.find(ptr); it != m_globalMouseDownMiddleCb.end()) {
-        m_globalMouseDownMiddleCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalMouseUpMiddleCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseUpMiddleCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseUpMiddleCb(void* ptr) {
-    if (m_globalMouseUpMiddleCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseUpMiddleCb.find(ptr); it != m_globalMouseUpMiddleCb.end()) {
-        m_globalMouseUpMiddleCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalMouseDownRightCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseDownRightCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseDownRightCb(void* ptr) {
-    if (m_globalMouseDownLeftCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseDownRightCb.find(ptr); it != m_globalMouseDownRightCb.end()) {
-        m_globalMouseDownRightCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalMouseMoveCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalMouseMoveCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalMouseMoveCb(void* ptr) {
-    if (m_globalMouseMoveCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalMouseMoveCb.find(ptr); it != m_globalMouseMoveCb.end()) {
-        m_globalMouseMoveCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalKeyDownCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalKeyDownCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalKeyDownCb(void* ptr) {
-    if (m_globalKeyDownCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalKeyDownCb.find(ptr); it != m_globalKeyDownCb.end()) {
-        m_globalKeyDownCb.erase(it);
-    }
-}
-
-void UIWindow::addGlobalKeyUpCb(void* ptr, const function<void(hidData&)>& f) {
-    m_globalKeyUpCb[ptr] = f;
-}
-
-void UIWindow::removeGlobalKeyUpCb(void* ptr) {
-    if (m_globalKeyUpCb.empty()) {
-        return;
-    }
-    if (const auto it = m_globalKeyUpCb.find(ptr); it != m_globalKeyUpCb.end()) {
-        m_globalKeyUpCb.erase(it);
+void UIWindow::callGlobalHidCb(const hidEvent evt) {
+    for (auto &cb : m_globalHidCb[static_cast<size_t>(evt)] | views::values) {
+        cb(m_hidData);
     }
 }
 

@@ -112,7 +112,7 @@ void TransformWidget::init() {
         m_planeSwitcher[i][toType(twPlane::count) + 1]->setLod(1.f);
     }
 
-    getWindow()->addGlobalMouseMoveCb(this, [this](const hidData& data) {
+    getWindow()->addGlobalHidCb(hidEvent::MouseMove, this, [this](const hidData& data) {
         if (!getWindow()->isCursorVisible() || !m_visible) {
             return;
         }
@@ -133,7 +133,7 @@ void TransformWidget::init() {
         }
     });
 
-    getWindow()->addGlobalMouseDownLeftCb(this, [this](const hidData& data) {
+    getWindow()->addGlobalHidCb(hidEvent::MouseDownLeft, this, [this](const hidData& data) {
         if (!getWindow()->isCursorVisible() || !m_visible) {
             return;
         }
@@ -432,8 +432,8 @@ void TransformWidget::checkPlaneSwitchIdx() {
 TransformWidget::~TransformWidget() {
     if (m_sharedRes && m_sharedRes->win) {
         auto uiWin = static_cast<UIWindow *>(m_sharedRes->win);
-        uiWin->removeGlobalMouseMoveCb(this);
-        uiWin->removeGlobalMouseDownLeftCb(this);
+        uiWin->removeGlobalHidCb(hidEvent::MouseMove, this);
+        uiWin->removeGlobalHidCb(hidEvent::MouseDownLeft, this);
     }
 }
 

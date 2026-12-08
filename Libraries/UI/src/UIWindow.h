@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <OSFileDialog.h>
 #include <StopWatch.h>
 #include <UISharedRes.h>
@@ -143,41 +144,23 @@ public:
     void removeGLResources() override;
 
 protected:
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseDownLeftCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseDownMiddleCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseDownRightCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseUpLeftCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseUpMiddleCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseUpRightCb;
+    using hidCbMap = std::unordered_map<void*, std::function<void(hidData&)>>;
+
+    std::array<hidCbMap, static_cast<size_t>(hidEvent::Size)>          m_globalHidCb;
     std::unordered_map<void*, std::function<void(int, int, int, int)>> m_globalSetViewportCb;
     std::unordered_map<void*, std::function<void(int, int)>>           m_globalWinPosCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalMouseMoveCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalKeyDownCb;
-    std::unordered_map<void*, std::function<void(hidData&)>>           m_globalKeyUpCb;
+
+    void callGlobalHidCb(hidEvent evt);
 
 public:
     void addGlobalWinPosCb(void* ptr, const std::function<void(int, int)>& f);
     void removeGlobalWinPosCb(void* ptr);
     void addGlobalSetViewportCb(void* ptr, const std::function<void(int, int, int, int)>& f);
     void removeGlobalSetViewportCb(void* ptr);
-    void addGlobalMouseDownLeftCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseDownLeftCb(void* ptr);
-    void addGlobalMouseUpLeftCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseUpLeftCb(void* ptr);
-    void addGlobalMouseUpMiddleCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseUpMiddleCb(void* ptr);
-    void addGlobalMouseDownMiddleCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseDownMiddleCb(void* ptr);
-    void addGlobalMouseDownRightCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseDownRightCb(void* ptr);
-    void addGlobalMouseUpRightCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseUpRightCb(void* ptr);
-    void addGlobalMouseMoveCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalMouseMoveCb(void* ptr);
-    void addGlobalKeyDownCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalKeyDownCb(void* ptr);
-    void addGlobalKeyUpCb(void* ptr, const std::function<void(hidData&)>& f);
-    void removeGlobalKeyUpCb(void* ptr);
+    void addGlobalHidCb(hidEvent evt, void* ptr, const std::function<void(hidData&)>& f) {
+        m_globalHidCb[static_cast<size_t>(evt)][ptr] = f;
+    }
+    void removeGlobalHidCb(hidEvent evt, void* ptr) { m_globalHidCb[static_cast<size_t>(evt)].erase(ptr); }
 
     void setAltPressed(const bool val) { m_hidData.altPressed = val; }
     void setCtrlPressed(const bool val) { m_hidData.ctrlPressed = val; }

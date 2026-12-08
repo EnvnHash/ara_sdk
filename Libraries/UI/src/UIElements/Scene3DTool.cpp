@@ -27,8 +27,8 @@ Scene3DTool::Scene3DTool() {
 Scene3DTool::~Scene3DTool() {
     if (m_sharedRes && m_sharedRes->win) {
         auto uiWin = static_cast<UIWindow *>(m_sharedRes->win);
-        uiWin->removeGlobalKeyDownCb(this);
-        uiWin->removeGlobalKeyUpCb(this);
+        uiWin->removeGlobalHidCb(hidEvent::KeyDown, this);
+        uiWin->removeGlobalHidCb(hidEvent::KeyUp, this);
     }
 }
 
@@ -115,7 +115,7 @@ void Scene3DTool::connectUINodes() {
             }
         });
 
-        getWindow()->addGlobalKeyDownCb(this, [this](const hidData& data) {
+        getWindow()->addGlobalHidCb(hidEvent::KeyDown, this, [this](const hidData& data) {
             if (data.key == ARA_KEY_LEFT_CONTROL ||
                 data.key == ARA_KEY_RIGHT_CONTROL && m_toolBarIcons[ToolBarIcon::coarseFine] &&
                     m_toolBarIcons[ToolBarIcon::coarseFine]->getToggleState() != 1) {
@@ -133,7 +133,7 @@ void Scene3DTool::connectUINodes() {
             }
         });
 
-        getWindow()->addGlobalKeyUpCb(this, [this](const hidData& data) {
+        getWindow()->addGlobalHidCb(hidEvent::KeyUp, this, [this](const hidData& data) {
             if ((data.key == ARA_KEY_LEFT_CONTROL || data.key == ARA_KEY_RIGHT_CONTROL ||
                  data.key == ARA_KEY_LEFT_SHIFT || data.key == ARA_KEY_RIGHT_SHIFT) &&
                 m_toolBarIcons[ToolBarIcon::coarseFine] &&

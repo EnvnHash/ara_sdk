@@ -26,7 +26,7 @@ Resizable::Resizable() {
 void Resizable::init() {
     initHandles();
 
-    getWindow()->addGlobalMouseMoveCb(this, [this](const hidData& data) {
+    getWindow()->addGlobalHidCb(hidEvent::MouseMove, this, [this](const hidData& data) {
         if (!getWindow()->isCursorVisible() || !m_visible || !m_dragging) {
             return;
         }
@@ -34,7 +34,7 @@ void Resizable::init() {
         getSharedRes()->reqRedraw();
     });
 
-    getWindow()->addGlobalMouseUpLeftCb(this, [this](const hidData& data) {
+    getWindow()->addGlobalHidCb(hidEvent::MouseUpLeft, this, [this](const hidData& data) {
 #ifdef ARA_USE_GLFW
         getSharedRes()->winHandle->setMouseCursor(WinMouseIcon::arrow);
 #endif
@@ -225,8 +225,8 @@ int32_t Resizable::getLeftDragX(const dragPar& dp) {
 
 Resizable::~Resizable() {
     if (getWindow()) {
-        getWindow()->removeGlobalMouseMoveCb(this);
-        getWindow()->removeGlobalMouseUpLeftCb(this);
+        getWindow()->removeGlobalHidCb(hidEvent::MouseMove, this);
+        getWindow()->removeGlobalHidCb(hidEvent::MouseUpLeft, this);
     }
 }
 

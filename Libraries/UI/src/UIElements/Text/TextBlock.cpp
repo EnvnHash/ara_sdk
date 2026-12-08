@@ -28,7 +28,7 @@ TextBlock::TextBlock(unsigned opt, int max_count)  {
 
 TextBlock::~TextBlock() {
     if (m_sharedRes && m_sharedRes->win) {
-        static_cast<UIWindow *>(m_sharedRes->win)->removeGlobalMouseDownLeftCb(this);
+        static_cast<UIWindow *>(m_sharedRes->win)->removeGlobalHidCb(hidEvent::MouseDownLeft, this);
     }
 }
 
@@ -39,7 +39,7 @@ void TextBlock::init() {
     m_caret->setVisibility(false);
     m_caret->excludeFromParentPaddingAndBorder(true);
 
-    static_cast<UIWindow *>(m_sharedRes->win)->addGlobalMouseDownLeftCb(this, [this](hidData& data) {
+    static_cast<UIWindow *>(m_sharedRes->win)->addGlobalHidCb(hidEvent::MouseDownLeft, this, [this](hidData& data) {
         globalMouseDown(data);
     });
 

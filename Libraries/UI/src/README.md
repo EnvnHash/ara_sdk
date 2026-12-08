@@ -146,7 +146,7 @@ The UI graph is simple standard node structure with parent-child relations.
 - each UINode is identified by a single or range of object IDs (depending on its content). in case the UINode is excluded from the object map, the ID will be -1
 - UINode Ids are assigned once after changes in the tree during the drawing step
 - An UINode must be visible, not in any _disabled*_ state and not excluded from object map in order to receive HID events
-- it is also possible to set global HID callbacks not related to any specific Node using _UIWindow::addGlobalMouseDownLeftCb(...)_
+- it is also possible to set global HID callbacks not related to any specific Node using _UIWindow::addGlobalHidCb(hidEvent::MouseDownLeft, ...)_
 
 ### Styles
 

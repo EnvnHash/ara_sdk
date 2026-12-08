@@ -23,8 +23,8 @@ DropDownMenu::~DropDownMenu() {
 #ifdef ARA_USE_GLFW
     getWinMan()->removeGlobalHidCb(winCb::MouseButton, this);
     if (auto uiWin = getWindow()) {
-        uiWin->removeGlobalMouseDownLeftCb(this);
-        uiWin->removeGlobalMouseDownRightCb(this);
+        uiWin->removeGlobalHidCb(hidEvent::MouseDownLeft, this);
+        uiWin->removeGlobalHidCb(hidEvent::MouseDownRight, this);
     }
 #endif
 }
@@ -53,9 +53,9 @@ void DropDownMenu::init() {
     const auto uiWin = getWindow();
 
     // be sure the callback exits only once
-    uiWin->removeGlobalMouseDownLeftCb(this);
-    uiWin->addGlobalMouseDownLeftCb(this, [this](hidData& data) { globalMouseDown(data); });
-    uiWin->addGlobalMouseDownRightCb(this, [this](hidData& data) { globalMouseDown(data); });
+    uiWin->removeGlobalHidCb(hidEvent::MouseDownLeft, this);
+    uiWin->addGlobalHidCb(hidEvent::MouseDownLeft, this, [this](hidData& data) { globalMouseDown(data); });
+    uiWin->addGlobalHidCb(hidEvent::MouseDownRight, this, [this](hidData& data) { globalMouseDown(data); });
 
     // add a callback to listen for clicks also outside the window bounds
     // be sure the callback exits only once
