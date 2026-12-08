@@ -133,8 +133,9 @@ RestCallResult RestClient::procCall(const RestCallCbData &rc) {
 
         // strange things are happening on armv8 android in case httpData is a
         // simple std::string
-        auto *httpData = new std::string();
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, static_cast<void *>(httpData));
+        // keep it on the heap (see above), owned by a unique_ptr so that it is released on every path
+        auto httpData = std::make_unique<std::string>();
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, static_cast<void *>(httpData.get()));
 
         if (rc.callType == restCallType::post) {
             if (!params.empty()) {
@@ -150,33 +151,28 @@ RestCallResult RestClient::procCall(const RestCallCbData &rc) {
             LOGE << "Error: Curl request failed \n";
         }
 
-        int httpCode = 0;
+        long httpCode = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_slist_free_all(headers);
         curl_easy_cleanup(curl);
 
         if (httpCode == 200 && !httpData->empty()) {
-            // Response looks good - done using Curl now.  Try to parse the
-            // results
+            // Response looks good - done using Curl now.  Try to parse the results
             if (m_run && rc.cb) {
-                auto        msg = json::parse(*httpData);
-                delete httpData;
+                auto msg = json::parse(*httpData, nullptr, false);  // don't throw on invalid json
 
-                if (!msg.empty()) {
+                if (msg.is_discarded()) {
+                    LOGE << "RestClient request " << rc.url << " returned invalid json: " << *httpData;
+                } else if (!msg.empty()) {
                     return RestCallResult{true, rc.cb, msg};
-                } else {
-                    std::string err;
-                    LOGE << err;
                 }
             }
         } else {
-            if (!httpData->empty()) {
-                LOGE << "nmsApiCall request failed " << rc.url << " no data received";
+            if (httpData->empty()) {
+                LOGE << "nmsApiCall request failed " << rc.url << " (http " << httpCode << ") no data received";
             } else {
-                LOGE << "nmsApiCall request failed " << rc.url << " " << httpData;
+                LOGE << "nmsApiCall request failed " << rc.url << " (http " << httpCode << ") " << *httpData;
             }
-
-            delete httpData;
         }
     } else {
         curl_slist_free_all(headers);
@@ -203,7 +199,7 @@ RestCallResult RestClient::procDownloadBuffer(const RestCallCbData &rc) {
             LOGE << "Error: Curl request failed \n";
         }
 
-        int httpCode = 0;
+        long httpCode = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
         curl_easy_cleanup(curl);
 
@@ -241,7 +237,7 @@ RestCallResult RestClient::procDownloadFile(const RestCallCbData &rc) {
             }
 
             fclose(fp);
-            int httpCode = 0;
+            long httpCode = 0;
             curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
             curl_easy_cleanup(curl);
 
@@ -255,6 +251,7 @@ RestCallResult RestClient::procDownloadFile(const RestCallCbData &rc) {
             }
         } else {
             LOGE << "RestClient::procDownloadFile could not open " << rc.dstPath;
+            curl_easy_cleanup(curl);
         }
     } else {
         curl_easy_cleanup(curl);

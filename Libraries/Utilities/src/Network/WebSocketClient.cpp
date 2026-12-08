@@ -33,6 +33,7 @@ void WebSocketClient::init() {
 #endif
         if (m_url.empty()) {
             LOGE << "WebSocketClient::init Error: no url set";
+            m_exitCond.notify();
             return 0;
         }
 

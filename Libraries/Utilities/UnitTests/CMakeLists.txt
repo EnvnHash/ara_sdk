@@ -6,19 +6,31 @@ include(UnitTestDependencies)
 
 # add test source files
 file(GLOB UTILITIES_UT_SRC 
+    AlignTest.cpp
     AnimValTest.cpp
     AssetLoaderTest.cpp
+    ColorUtilsTest.cpp
     CommonTest.cpp
     ConditionalTest.cpp
     CycleBufferTest.cpp
+    CyclerTest.cpp
     ListPropertyTest.cpp
+    MicroHttpTest.cpp
+    NodeColorTest.cpp
+    NodeImageTest.cpp
     NodeTest.cpp
     PoissonTest.cpp
+    ProjectTest.cpp
     PropertyTest.cpp
+    RestClientTest.cpp
     RwBinFileTest.cpp
     StringUtilsTest.cpp
     TableTest.cpp
+    TCPTest.cpp
+    UDPTest.cpp
     TypeDeductionTest.cpp
+    WebSocketClientTest.cpp
+    WorkspaceTest.cpp
     #FreeImageHandlerTest.cpp
 )
 

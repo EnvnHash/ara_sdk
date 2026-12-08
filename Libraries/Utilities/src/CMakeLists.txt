@@ -9,9 +9,8 @@ file(GLOB COMMON_SRC
     DataModel/NodeImage.cpp
     ImageIO/FreeImageHandler.cpp
     Network/RestClient.cpp
-    Network/TCPCmdListener.cpp
+    Network/TCPLineCmdListener.cpp
     Network/TCPLineCmdRequest.cpp
-    Network/UDPReceiver.cpp
     Network/UDPReceiver.cpp
     Network/UDPSender.cpp
     Network/TCPListener.cpp

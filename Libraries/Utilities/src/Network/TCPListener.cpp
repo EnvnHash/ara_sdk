@@ -61,28 +61,32 @@ bool TCPListener::StartListen(int port, std::function<void(SOCKET s, sockaddr_in
 }
 
 bool TCPListener::OnCycleStop() {
-    if (!m_Socket) {
+    // closing the socket unblocks the cycle; take ownership so that OnCycle() doesn't close it a second time
+    const SOCKET s = m_Socket.exchange(0);
+    if (!s) {
         return false;
     }
 
-    closesocket(m_Socket);
+    closesocket(s);
     return true;
 }
 
 bool TCPListener::OnCycle() {
-    [[maybe_unused]] sockaddr_in sf{};
-    SOCKET      ns;
+    const SOCKET listenSock = m_Socket;
+    SOCKET       ns;
     sockaddr_in addr{};
     int         addr_size = sizeof(sockaddr_in);
 
     do {
-        if ((ns = accept(m_Socket, reinterpret_cast<sockaddr *>(&addr), (socklen_t *)&addr_size)) != INVALID_SOCKET) {
+        if ((ns = accept(listenSock, reinterpret_cast<sockaddr *>(&addr), (socklen_t *)&addr_size)) != INVALID_SOCKET) {
             std::thread(&TCPListener::ProcessConnection, this, ns, addr).detach();
         }
     } while (ns != INVALID_SOCKET && (m_CycleState == CycleState::running));
 
-    closesocket(m_Socket);
-    m_Socket = 0;
+    // only close if OnCycleStop() didn't already do it
+    if (const SOCKET s = m_Socket.exchange(0)) {
+        closesocket(s);
+    }
 
     return true;
 }

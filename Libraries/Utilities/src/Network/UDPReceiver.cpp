@@ -40,7 +40,7 @@ bool UDPReceiver::StartListen(int port, std::function<void(char *, int, sockaddr
 
     setsockopt(m_Socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char *>(&reuseaddr), sizeof(reuseaddr));
 
-    if (bind(m_Socket, reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa))) {
+    if (::bind(m_Socket.load(), reinterpret_cast<struct sockaddr *>(&sa), sizeof(sa))) {
         closesocket(m_Socket);
         m_Socket = 0;
         return false;
@@ -50,11 +50,13 @@ bool UDPReceiver::StartListen(int port, std::function<void(char *, int, sockaddr
 }
 
 bool UDPReceiver::OnCycleStop() {
-    if (!m_Socket) {
+    // closing the socket unblocks the cycle; take ownership so that OnCycle() doesn't close it a second time
+    const SOCKET s = m_Socket.exchange(0);
+    if (!s) {
         return false;
     }
 
-    closesocket(m_Socket);
+    closesocket(s);
     return true;
 }
 
@@ -64,8 +66,10 @@ bool UDPReceiver::OnCycle() {
     sockaddr_in sf{};
     int         sfsize = sizeof(sf);
 
+    const SOCKET sock = m_Socket;
+
     do {
-        if ((ret = recvfrom(m_Socket, (char *)buff, 512, 0, reinterpret_cast<sockaddr *>(&sf), (socklen_t *)&sfsize)) > 0) {
+        if ((ret = recvfrom(sock, (char *)buff, 512, 0, reinterpret_cast<sockaddr *>(&sf), (socklen_t *)&sfsize)) > 0) {
             buff[ret] = 0;
 
             if (m_OnReceive) {
@@ -77,8 +81,10 @@ bool UDPReceiver::OnCycle() {
 
     } while (ret > 0 && (m_CycleState == CycleState::running));
 
-    closesocket(m_Socket);
-    m_Socket = 0;
+    // only close if OnCycleStop() didn't already do it
+    if (const SOCKET s = m_Socket.exchange(0)) {
+        closesocket(s);
+    }
 
     return true;
 }

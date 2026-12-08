@@ -29,6 +29,26 @@ public:
     enum class format : int { rgb=0, rgbf, rgba, rgbaf, hsl, hsla };
     Color();
 
+    void setColor(float c0, float c1, float c2) {
+        m_color[0] = c0; m_color[1] = c1; m_color[2] = c2;
+        callChangeCbs(cbType::postChange, "color");
+    }
+    void setColor(float c0, float c1, float c2, float c3) {
+        m_color[0] = c0; m_color[1] = c1; m_color[2] = c2; m_color[3] = c3;
+        callChangeCbs(cbType::postChange, "color");
+    }
+    void setFormat(const Color::format fmt) {
+        m_format = m_colorFunc[static_cast<int>(fmt)];
+        callChangeCbs(cbType::postChange, "format");
+    }
+
+    /// the color converted to rgba float in [0..1]
+    float*      getColor4fv() { return m_rgba.data(); }
+    glm::vec4   getColorVec4() const { return glm::make_vec4(m_rgba.data()); }
+    /// the color as stored, in the units of getFormat()
+    const auto& getRawColor() const { return m_color; }
+    const auto& getFormat() const { return m_format; }
+
 private:
     static bool hexColor2rgba(float *rgba, const char *str);  // rgba=float[4] in [0..1]
     static bool hsla2rgba(float *rgba, float h, float s, float l, float a);  // rgba=float[4] in [0..1], h in [0..359],
@@ -39,13 +59,6 @@ private:
                                                                    : (ch >= 'a' && ch <= 'f') ? ch - 'a' + 10
                                                                                               : 0;
     }
-
-    void    setColor(float c0, float c1, float c2) { m_color[0] = c0; m_color[1] = c1; m_color[2] = c2; }
-    void    setColor(float c0, float c1, float c2, float c3) { m_color[0] = c0; m_color[1] = c1; m_color[2] = c2; m_color[3] = c3; }
-    void    setFormat(Color::format& fmt) { m_format = m_colorFunc[static_cast<int>(fmt)]; }
-
-    float       *getColor4fv() { return m_color.data(); }
-    glm::vec4   getColorVec4() const { return glm::make_vec4(m_color.data()); }
 
     inline static std::vector<std::string> m_colorFunc = {"rgb", "rgbf", "rgba", "rgbaf", "hsl", "hsla"};
 

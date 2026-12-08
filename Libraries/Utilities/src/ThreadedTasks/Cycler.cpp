@@ -58,7 +58,10 @@ void Cycler::Cycle_Stop() {
         return;
     }
 
-    SetCycleState(CycleState::stopping);
+    // OnCycleStop() may already have let the cycle finish, only switch to stopping if it is still running.
+    // Otherwise the finished / err_failed state would be overwritten.
+    auto expected = CycleState::running;
+    m_CycleState.compare_exchange_strong(expected, CycleState::stopping);
     m_stopCondition.wait();
 }
 

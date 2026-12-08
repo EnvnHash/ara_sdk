@@ -42,11 +42,13 @@ bool UDPSender::StartBroadcast(int port, int period_ms, std::function<int(void *
 }
 
 bool UDPSender::OnCycleStop() {
-    if (!m_Socket) {
+    // closing the socket unblocks the cycle; take ownership so that OnCycle() doesn't close it a second time
+    const SOCKET s = m_Socket.exchange(0);
+    if (!s) {
         return false;
     }
 
-    closesocket(m_Socket);
+    closesocket(s);
     return true;
 }
 
@@ -55,30 +57,31 @@ bool UDPSender::OnCycle() {
     int  data_size;
     char buff[512];
     int  max_size = 512;
+    const SOCKET sock = m_Socket;
 
     do {
         if ((data_size = OnEmit(buff, max_size)) <= 0 && m_OnEmit) {
             data_size = m_OnEmit(buff, max_size);
         }
 
-        if (data_size == 0) {
-            continue;
-        }
+        // nothing to send this period: still sleep below, otherwise the loop spins without pause
+        if (data_size > 0) {
+            data_size = data_size < max_size ? data_size : max_size;
+            if (data_size < 512) {
+                buff[data_size] = 0;
+            }
 
-        data_size = data_size < max_size ? data_size : max_size;
-        if (data_size < 512) {
-            buff[data_size] = 0;
-        }
-
-        if ((ret = sendto(m_Socket, buff, data_size, 0, reinterpret_cast<sockaddr *>(&m_SockAddr), sizeof(m_SockAddr))) > 0) {
+            ret = static_cast<int>(sendto(sock, buff, data_size, 0, reinterpret_cast<sockaddr *>(&m_SockAddr), sizeof(m_SockAddr)));
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(m_Period_ms));
 
     } while ((ret > 0 || !data_size) && (m_CycleState == CycleState::running));
 
-    closesocket(m_Socket);
-    m_Socket = 0;
+    // only close if OnCycleStop() didn't already do it
+    if (const SOCKET s = m_Socket.exchange(0)) {
+        closesocket(s);
+    }
 
     return true;
 }

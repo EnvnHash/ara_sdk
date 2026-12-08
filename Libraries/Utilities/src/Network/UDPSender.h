@@ -29,7 +29,7 @@ private:
     std::function<int(void*, int)> m_OnEmit;
 
 protected:
-    SOCKET      m_Socket    = 0;
+    std::atomic<SOCKET> m_Socket{0};
     int         m_Port      = 0;
     int         m_Period_ms = 1000;
     sockaddr_in m_SockAddr = {};

@@ -21,8 +21,7 @@ namespace ara::microhttp {
 
 bool Server::Start(int port, Server::c_cb const &f) {
     m_OnConnection = f;
-    TCPListener::StartListen(port, nullptr);
-    return TCPListener::Start();
+    return TCPListener::StartListen(port, nullptr);  // StartListen() already starts the cycle
 }
 
 bool Server::OnConnect(SOCKET sock, sockaddr_in *addr) {

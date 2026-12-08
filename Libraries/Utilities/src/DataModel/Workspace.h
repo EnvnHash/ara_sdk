@@ -32,8 +32,8 @@ public:
     }
 
     static void deleteInst() {
-        m_inst->exit();
         if (m_inst) {
+            m_inst->exit();
             delete m_inst;
             m_inst = nullptr;
         }

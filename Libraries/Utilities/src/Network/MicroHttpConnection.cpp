@@ -182,33 +182,25 @@ int Conn::SendString(const std::string &s) const {
 }
 
 int Conn::SendError(int code) const {
-    std::string r = "\r\n\r\nHTTP/1.1 " + std::to_string(code) + " \r\n";
-    r += "Server: ARA_Remote_Player/0.1\r\nCache-Control: no-cache\r\nPragma: "
-         "no-cache\r\nContent-Type: text/HTML\r\n";
-    r += "Content-Length: 0\r\n\r\n";
-
-    return SendString(r);
+    return SendResponse(code, {});
 }
 
 int Conn::SendOK() const {
-    std::string r = "\r\n\r\nHTTP/1.1 " + std::to_string(200) + " \r\n";
-    r += "Server: ARA_Remote_Player/0.1\r\nCache-Control: no-cache\r\nPragma: "
-         "no-cache\r\nContent-Type: text/HTML\r\n";
-    r += "Content-Length: 0\r\n\r\n";
-
-    return SendString(r);
+    return SendResponse(200, {});
 }
 
 int Conn::SendResponse(int code, const std::string &text_body) const {
-    int         ret = 0;
-
-    std::string r = "\r\n\r\nHTTP/1.1 " + std::to_string(code) + " \r\n";
+    // the status line has to be the very first thing in the response
+    std::string r = "HTTP/1.1 " + std::to_string(code) + " \r\n";
     r += "Server: ARA_Remote_Player/0.1\r\nCache-Control: no-cache\r\nPragma: "
          "no-cache\r\nContent-Type: text/HTML\r\n";
     r += "Content-Length: " + std::to_string(text_body.length()) + "\r\n\r\n";
 
-    ret += SendString(r);
-    return ret + SendString(text_body);
+    if (text_body.empty()) {
+        return SendString(r);
+    }
+
+    return SendString(r) + SendString(text_body);
 }
 
 void Conn::ParseURI(std::string &filestr, std::vector<std::string> &parameter_list) {

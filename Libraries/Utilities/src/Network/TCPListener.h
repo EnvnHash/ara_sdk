@@ -17,7 +17,7 @@ private:
     void ProcessConnection(SOCKET s, sockaddr_in sa);
 
 protected:
-    SOCKET m_Socket = 0;
+    std::atomic<SOCKET> m_Socket{0};
     int    m_Port   = 0;
 
     virtual bool OnCycleStop();

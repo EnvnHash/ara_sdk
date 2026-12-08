@@ -28,7 +28,7 @@ private:
     std::function<void(char *, int, sockaddr_in *)> m_OnReceive;
 
 protected:
-    SOCKET m_Socket = 0;
+    std::atomic<SOCKET> m_Socket{0};
     int    m_Port   = 0;
 
     bool         OnCycleStop() override;

@@ -30,7 +30,7 @@ private:
     void ProcessReceive(SOCKET s, std::string &cmd, sockaddr_in *);
 
 protected:
-    SOCKET m_Socket = 0;
+    std::atomic<SOCKET> m_Socket{0};
     int    m_Port   = 0;
 
     virtual bool OnCycleStop();
