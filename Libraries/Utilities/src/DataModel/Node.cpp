@@ -402,7 +402,8 @@ void Node::saveState() {
     }
 
     // if the undo queue is filled, delete the first element
-    if (m_undoBuf.size() + 1 >= m_maxUndoBufSize) {
+    // (guard against the empty queue: m_maxUndoBufSize defaults to 0, and erasing begin() of an empty deque is UB)
+    if (!m_undoBuf.empty() && m_undoBuf.size() + 1 >= m_maxUndoBufSize) {
         m_undoBuf.erase(m_undoBuf.begin());
     }
 
