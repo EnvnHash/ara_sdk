@@ -4,7 +4,6 @@ project(Utilities VERSION 1.0 LANGUAGES CXX)
 file(GLOB COMMON_SRC
     DataModel/Project.cpp
     DataModel/Workspace.cpp
-    DataModel/Item.cpp
     DataModel/Node.cpp
     DataModel/NodeColor.cpp
     DataModel/NodeImage.cpp

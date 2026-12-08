@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "DataModel/Item.h"
 #include "UIElements/Text/Label.h"
 
 namespace ara {
@@ -48,7 +47,6 @@ public:
     void            clearSelRange();
     bool            eraseContent(int loIndex, int highIndex);
     void            setBkSelColor(glm::vec4 c);
-    virtual void    setPropItem(Item* item);
     virtual void    clearProp();
 
     template<typename T>

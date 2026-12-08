@@ -24,26 +24,13 @@ namespace fs = std::filesystem;
 namespace ara {
 
 Project::Project() {
-    name = "Empty Project";
     setTypeName<Project>();
+    m_name = "Empty Project";
 }
 
 void Project::init() {
     clearChildren();
     init_project_template();
-    reassignIds();
-}
-
-void Project::saveAs(const fs::path& filename) {
-    m_fileName = filename;
-    save();
-}
-
-void Project::save() {
-    reassignIds();
-    saveState();
-    checkWorkDir();
-    //m_undoBufIt->save_file(m_fileName.string().c_str());
 }
 
 /** if a project file was loaded we have to actualize the defaultDirectory which

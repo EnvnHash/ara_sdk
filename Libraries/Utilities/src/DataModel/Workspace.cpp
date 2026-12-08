@@ -24,7 +24,7 @@ namespace fs = std::filesystem;
 namespace ara {
 Workspace *Workspace::m_inst = nullptr;
 
-Workspace::Workspace() : Item() {
+Workspace::Workspace() {
     setTypeName<Workspace>();
 }
 
@@ -45,27 +45,24 @@ void Workspace::init() {
     createDataFolderInHome(m_appName);
 }
 
-void Workspace::load(const fs::path& filename) {
+void Workspace::loadProject(const fs::path& filename) {
     try {
-        // clear the actual project before loading
-        // clear the item tree
         m_activeProject->clearChildren();  // this should kill all active rendering
         m_activeProject->setFileName(filename);
-        auto projPath = m_activeProject->checkWorkDir();
+        m_activeProject->checkWorkDir();
         m_activeProject->load(filename);
-        m_activeProject->onLoaded();
     } catch (exception &e) {
-        LOGE << "Workspace::load error " << e.what();
+        LOGE << "Workspace::loadProject error " << e.what();
     }
 }
 
-void Workspace::saveAs(const fs::path& filename, bool showInfo) {
-    m_activeProject->name = filename.stem().string();
+void Workspace::saveProjectAs(const fs::path& filename, bool showInfo) {
+    m_activeProject->setName(filename.stem().string());
     m_activeProject->setFileName(filename);
-    save(showInfo);
+    saveProject(showInfo);
 }
 
-void Workspace::save(bool showInfo) {
+void Workspace::saveProject(bool showInfo) {
     try {
         m_activeProject->checkWorkDir();
         m_activeProject->save();
@@ -89,7 +86,7 @@ void Workspace::save(bool showInfo) {
 
         saveSettings(m_settingsFile);
     } catch (exception &e) {
-        LOGE << "Workspace::save error " << e.what();
+        LOGE << "Workspace::saveProject error " << e.what();
     }
 }
 

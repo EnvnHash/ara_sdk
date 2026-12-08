@@ -16,15 +16,13 @@
 #pragma once
 
 #include <DataModel/Project.h>
-#include <util_common.h>
-
-// obsolete. to be changed to Node derivate
 
 namespace ara {
 
-class Workspace : public Item {
+class Workspace : public Node {
 public:
     Workspace();
+    ~Workspace() override = default;
 
     static Workspace *inst() {
         if (!m_inst) {
@@ -44,9 +42,9 @@ public:
     static Project *activeProject() { return inst()->getActiveProject(); }
 
     virtual void init();
-    virtual void load(const std::filesystem::path& filename);
-    virtual void saveAs(const std::filesystem::path& filename, bool showInfo = true);
-    virtual void save(bool showInfo = true);
+    virtual void loadProject(const std::filesystem::path& filename);
+    virtual void saveProjectAs(const std::filesystem::path& filename, bool showInfo = true);
+    virtual void saveProject(bool showInfo = true);
     virtual bool createNewSettings(const std::filesystem::path& path);
     virtual bool loadSettings(const std::filesystem::path& path);
     virtual bool saveSettings(const std::filesystem::path& path);

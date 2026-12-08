@@ -1,7 +1,6 @@
 #include <Asset/AssetColor.h>
 #include <Asset/AssetFont.h>
 #include <Asset/AssetManager.h>
-#include <DataModel/PropertyItemUi.h>
 #include "UIElements/Text/UIEdit.h"
 #include "UIWindow.h"
 
@@ -814,18 +813,6 @@ void UIEdit::changeValType(const unsigned long t) {
     m_tOpt &= ~num_fp;
 
     m_tOpt |= t; // set type
-}
-
-void UIEdit::setPropItem(Item *item) {
-    if (item && item->isPropertyItem) {
-        if (item->m_typeId == tpi::tp_string) {
-            setProp<std::string>( *dynamic_cast<PropertyItemUi<std::string>*>(item)->getPtr());
-        } else if (item->m_typeId == tpi::tp_int32) {
-            setProp<int32_t>( *dynamic_cast<PropertyItemUi<int32_t> *>(item)->getPtr());
-        } else if (item->m_typeId == tpi::tp_float) {
-            setProp<float>( *dynamic_cast<PropertyItemUi<float> *>(item)->getPtr());
-        }
-    }
 }
 
 void UIEdit::blockEdit(const bool val) {

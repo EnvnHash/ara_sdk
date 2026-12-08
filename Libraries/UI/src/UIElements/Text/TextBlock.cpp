@@ -5,7 +5,6 @@
 #include <Asset/AssetColor.h>
 #include <Asset/AssetFont.h>
 #include <Asset/AssetManager.h>
-#include <DataModel/PropertyItemUi.h>
 #include "UIElements/Text/TextBlock.h"
 #include "UIWindow.h"
 
@@ -589,12 +588,6 @@ void TextBlock::clearProp() {
     if (m_stringProp) {
         removeOnPreChange<std::string>(*m_stringProp);
         setOnLostFocusCb(nullptr);
-    }
-}
-
-void TextBlock::setPropItem(Item *item) {
-    if (item && item->isPropertyItem && item->m_typeId == tpi::tp_string) {
-        setProp<std::string>( *dynamic_cast<PropertyItemUi<std::string>*>(item)->getPtr());
     }
 }
 

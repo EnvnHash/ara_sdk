@@ -42,9 +42,9 @@ bool GLSLChromaKey::init(GLBase* glbase, Property<GLSLChromaKeyPar*>* par) {
 
     //----------------------------------------------------
 
-    m_keyCol[0] = (*m_par)()->keyCol_r.ptr;
-    m_keyCol[1] = (*m_par)()->keyCol_g.ptr;
-    m_keyCol[2] = (*m_par)()->keyCol_b.ptr;
+    m_keyCol[0] = &(*m_par)()->keyCol_r;
+    m_keyCol[1] = &(*m_par)()->keyCol_g;
+    m_keyCol[2] = &(*m_par)()->keyCol_b;
 
     m_keyColUpdtFunc = [this](const std::any& f) {
         for (int i = 0; i < 3; i++) {
@@ -54,16 +54,16 @@ bool GLSLChromaKey::init(GLBase* glbase, Property<GLSLChromaKeyPar*>* par) {
         m_keyCC.y = RGBAToCC(m_keyColTmp).y;
     };
 
-    onChanged<float>((*m_par)()->keyCol_r.ptr, m_keyColUpdtFunc);
-    onChanged<float>((*m_par)()->keyCol_g.ptr, m_keyColUpdtFunc);
-    onChanged<float>((*m_par)()->keyCol_b.ptr, m_keyColUpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol_r, m_keyColUpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol_g, m_keyColUpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol_b, m_keyColUpdtFunc);
     m_keyColUpdtFunc(any_cast<float>(1.f));
 
     //----------------------------------------------------
 
-    m_keyCol2[0] = (*m_par)()->keyCol2_r.ptr;
-    m_keyCol2[1] = (*m_par)()->keyCol2_g.ptr;
-    m_keyCol2[2] = (*m_par)()->keyCol2_b.ptr;
+    m_keyCol2[0] = &(*m_par)()->keyCol2_r;
+    m_keyCol2[1] = &(*m_par)()->keyCol2_g;
+    m_keyCol2[2] = &(*m_par)()->keyCol2_b;
 
     m_keyCol2UpdtFunc = [this](const std::any& f) {
         for (int i = 0; i < 3; i++) {
@@ -73,9 +73,9 @@ bool GLSLChromaKey::init(GLBase* glbase, Property<GLSLChromaKeyPar*>* par) {
         m_keyCC.w = RGBAToCC(m_keyColTmp2).y;
     };
 
-    onChanged<float>((*m_par)()->keyCol2_r.ptr, m_keyCol2UpdtFunc);
-    onChanged<float>((*m_par)()->keyCol2_g.ptr, m_keyCol2UpdtFunc);
-    onChanged<float>((*m_par)()->keyCol2_b.ptr, m_keyCol2UpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol2_r, m_keyCol2UpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol2_g, m_keyCol2UpdtFunc);
+    onChanged<float>(&(*m_par)()->keyCol2_b, m_keyCol2UpdtFunc);
     m_keyCol2UpdtFunc(any_cast<float>(1.f));
 
     m_inited = true;

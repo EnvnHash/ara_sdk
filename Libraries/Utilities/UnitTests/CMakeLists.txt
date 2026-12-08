@@ -11,7 +11,6 @@ file(GLOB UTILITIES_UT_SRC
     CommonTest.cpp
     ConditionalTest.cpp
     CycleBufferTest.cpp
-    ItemTest.cpp
     ListPropertyTest.cpp
     NodeTest.cpp
     PoissonTest.cpp

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "DataModel/Item.h"
 #include "UIElements/Text/TextBlock.h"
 
 namespace ara {
@@ -42,7 +41,6 @@ public:
     void setCaretColor(glm::vec4 c, state st = state::m_state) ;
     void setCaretColor(float r, float g, float b, float a, state st = state::m_state) ;
     void setCaretWidth(const int w) { m_caretWidth = static_cast<float>(w); }
-    void setPropItem(Item* item) override;
 
     void incValue(float amt, cfState cf);
     void clampValue();

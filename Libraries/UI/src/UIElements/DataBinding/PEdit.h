@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include <DataModel/ItemRef.h>
-#include <DataModel/PropertyItemUi.h>
 #include <Property.h>
 #include <UIElements/Text/UIEdit.h>
 
@@ -17,20 +15,15 @@ concept PEditPropTypeSingle = std::is_same_v<T, std::string> || std::is_same_v<T
 template<typename T>
 concept PEditPropTypeVec = std::is_same_v<T, glm::vec2> || std::is_same_v<T, glm::ivec2> || std::is_same_v<T, glm::vec3> || std::is_same_v<T, glm::ivec3> || std::is_same_v<T, glm::vec4> || std::is_same_v<T, glm::ivec4>;
 
-class PEdit : public UIEdit, ItemRef {
+class PEdit : public UIEdit {
 public:
-    explicit PEdit(ItemUi *item = nullptr) :  ItemRef(item) {}
-    ~PEdit() override {}
+    PEdit() = default;
+    ~PEdit() override = default;
 
     template<PEditPropTypeSingle T>
     void setProp(Property<T>* prop) {
-        ItemRef::onPreChange<T>(prop, [this](std::any val) { setText(std::any_cast<T>(val)); });
-        addEnterCb([this, prop](const T& txt) {
-            if (m_item) {
-                m_item->saveState();
-            }
-            *prop = txt;
-        }, prop);
+        onPreChange(prop, [this](std::any val) { setText(std::any_cast<T>(val)); });
+        addEnterCb([prop](const T& txt) { *prop = txt; }, prop);
         setOnLostFocusCb([this, prop] { *prop = m_text; });
         setText((*prop)());
         if (typeid(T) != typeid(std::string) && typeid(T) != typeid(std::filesystem::path)) {
@@ -43,11 +36,8 @@ public:
 
     template<PEditPropTypeVec T>
     void setProp(Property<T>* prop, int idx) {
-        ItemRef::onPreChange<T>(prop, [this, idx](std::any val) { setValue(std::any_cast<T>(val)[idx]); });
-        addEnterCb([this, prop, idx](const std::string& txt) {
-            if (m_item) {
-                m_item->saveState();
-            }
+        onPreChange(prop, [this, idx](std::any val) { setValue(std::any_cast<T>(val)[idx]); });
+        addEnterCb([prop, idx](const std::string& txt) {
             T newVal = (*prop)();
             newVal[idx] = atoi(txt.c_str());
             *prop       = newVal;
@@ -69,6 +59,17 @@ public:
     void setProp(Property<glm::vec2> *prop, int idx);
     void setProp(Property<glm::vec3> *prop, int idx);
     void setProp(Property<glm::ivec3> *prop, int idx);
+
+private:
+    // stores the callback locally and hands the property a weak reference to it, so the
+    // property drops the callback automatically once this PEdit is destroyed
+    template <typename T>
+    void onPreChange(Property<T> *p, std::function<void(std::any)> f) {
+        m_onPreChangedCb[p] = std::make_shared<std::function<void(std::any)>>(std::move(f));
+        if (p) p->onPreChange(m_onPreChangedCb[p]);
+    }
+
+    std::unordered_map<void *, std::shared_ptr<std::function<void(std::any)>>> m_onPreChangedCb;
 };
 
 }  // namespace ara::proj

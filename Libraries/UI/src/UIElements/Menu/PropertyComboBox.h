@@ -6,13 +6,13 @@
 
 #include <UIElements/Menu/ComboBox.h>
 #include <magic_enum.hpp>
-#include "DataModel/ItemRef.h"
+#include <Property.h>
 
 namespace ara {
 
-class PropertyComboBox : public ComboBox, public ItemRef {
+class PropertyComboBox : public ComboBox {
 public:
-    PropertyComboBox() : ComboBox(), ItemRef() {}
+    PropertyComboBox() = default;
 
     template <class T>
     void setPropEnum(Property<T>* prop) {
