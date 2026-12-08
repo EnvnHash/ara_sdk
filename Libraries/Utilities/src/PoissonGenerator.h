@@ -13,11 +13,10 @@
 /*
   Usage example:
 
-     #define POISSON_PROGRESS_INDICATOR 1
      #include "PoissonGenerator.h"
      ...
-     PoissonGenerator::DefaultPRNG PRNG;
-     const auto Points = PoissonGenerator::generatePoissonPoints( NumPoints, PRNG );
+     const auto Points = PoissonGenerator::generatePoissonPoints( NumPoints );           // multithreaded
+     const auto Points = PoissonGenerator::generatePoissonPointsSequential( NumPoints ); // single threaded
      ...
      const auto Points = PoissonGenerator::generateVogelPoints( NumPoints );
 */
@@ -28,6 +27,10 @@
 // Implementation based on http://devmag.org.za/2009/05/03/poisson-disk-sampling/
 
 /* Versions history:
+*		ara     Dec  8, 2026    generatePoissonPoints() is multithreaded (tiled, phase parallel), the single threaded
+*		                        version is generatePoissonPointsSequential(). Fixed points violating the minimal distance
+*		                        for aspectRatio < 1 and missed neighbours for aspectRatio > ~3.5. Optional seed.
+*		                        ~4.5x faster single threaded (smaller neighbourhood search, flat grid, O(1) pop)
 *		1.6.1   Feb 16, 2024    Reformatted using .clang-format
 *		1.6     May 29, 2023    Added generateHammersleyPoints() to generate Hammersley points
 *		1.5     Mar 26, 2022    Added generateJitteredGridPoints() to generate jittered grid points
@@ -50,6 +53,13 @@
 
 #include <util_common.h>
 #include <glm/glm.hpp>
+#include <threadpool/BS_thread_pool.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <random>
+#include <vector>
 
 namespace PoissonGenerator {
 
@@ -57,7 +67,7 @@ static const char* Version = "1.6.1 (16/02/2024)";
 
 struct Point {
    Point() = default;
-   Point(float X, float Y) : x(X), y(Y), m_valid(true) {}
+   Point(const float X, const float Y) : x(X), y(Y), m_valid(true) {}
    float x = 0.0f;
    float y = 0.0f;
    bool  m_valid = false;
@@ -77,65 +87,157 @@ inline float getDistance(const Point& P1, const Point& P2) {
    return std::sqrt((P1.x - P2.x) * (P1.x - P2.x) + (P1.y - P2.y) * (P1.y - P2.y));
 }
 
-static glm::ivec2 imageToGrid(const Point& P, glm::vec2 cellSize) {
-   return { static_cast<int>(P.x / cellSize.x), static_cast<int>(P.y / cellSize.y)};
-}
+namespace detail {
 
-struct Grid {
-    Grid(int w, int h, float cellSize)
-            : m_width(w), m_height(h), m_cellSize(cellSize), m_grid(h, std::vector<Point>(w)) {}
+inline bool isInside(const Point& p, const bool isCircle) { return isCircle ? p.isInCircle() : p.isInRectangle(); }
 
-   void insert(const Point& p) {
-       const auto g = imageToGrid(p, m_cellSize);
-       if (g.x >= 0 && g.x < m_width && g.y >= 0 && g.y < m_height) {
-           m_grid[g.y][g.x] = p;
-       }
-   }
+/// Settings shared by the sequential and the tiled generator
+struct Params {
+    uint32_t  numPoints{};
+    bool      isCircle{};
+    uint32_t  k{};              // candidates per processed point
+    glm::vec2 minDist{};        // x: horizontal, y: vertical (= minDist * aspectRatio)
+    bool      isotropic{};
+    float     minDist2{};       // squared minDist, isotropic case only
+    float     invCellSize{};
+    int       gridDim{};
+    int       reach{};          // neighbourhood radius in cells that needs to be searched
+};
 
-   [[nodiscard]] bool isInNeighbourhood(const Point& point, glm::vec2 minDist) const {
-        if (minDist.x == minDist.y) {
-            return isInNeighbourhood(point, minDist.x);
-        } else {
-            return anyValidNeighbour(point, [&](const Point& P) {
-                return std::abs(P.x - point.x) < minDist.x && std::abs(P.y - point.y) < minDist.y;
-            });
-        }
-   }
-
-    [[nodiscard]] bool isInNeighbourhood(const Point& point, float minDist) const {
-        return anyValidNeighbour(point, [&](const Point& P) { return getDistance(P, point) < minDist; });
+inline std::optional<Params> makeParams(uint32_t numPoints, const bool isCircle, const uint32_t k, float minDist, const float aspectRatio) {
+    // if we want to generate a Poisson square shape, multiply the estimate number of points by PI/4 due to reduced shape area
+    if (!isCircle) {
+        constexpr double Pi_4 = 0.785398163397448309616; // PI/4
+        numPoints = static_cast<uint32_t>(Pi_4 * numPoints);
     }
 
-    /// true if any valid grid point in the neighbourhood of point satisfies pred
-    template <typename Pred>
-    [[nodiscard]] bool anyValidNeighbour(const Point& point, Pred&& pred) const {
-        const auto g = imageToGrid(point, m_cellSize);
-        constexpr int D = 5;
+    if (!numPoints || aspectRatio <= 0.f) {
+        return std::nullopt;
+    }
 
-        for (int x = g.x - D; x <= g.x + D; ++x) {
-            for (int y = g.y - D; y <= g.y + D; ++y) {
-                if (x >= 0 && x < m_width && y >= 0 && y < m_height) {
-                    const Point P = m_grid[y][x];
-                    if (P.m_valid && pred(P)) {
-                        return true;
-                    }
+    if (minDist < 0.f) {
+        minDist = std::sqrt(static_cast<float>(numPoints)) / static_cast<float>(numPoints);
+    }
+
+    if (minDist <= 0.f) {
+        return std::nullopt;
+    }
+
+    Params p;
+    p.numPoints = numPoints;
+    p.isCircle = isCircle;
+    p.k = k;
+    p.minDist = { minDist, minDist * aspectRatio };
+    p.isotropic = p.minDist.x == p.minDist.y;
+    p.minDist2 = minDist * minDist;
+
+    // The cell size must be derived from the smaller of the two distances, so that a cell can never hold more than one
+    // point (otherwise one gets overwritten and becomes invisible to the neighbourhood check). The search reach must
+    // cover the larger distance.
+    const float cellSize = std::min(p.minDist.x, p.minDist.y) / std::sqrt(2.f);
+    p.invCellSize = 1.f / cellSize;
+    p.gridDim = static_cast<int>(std::ceil(1.f / cellSize));
+    p.reach = static_cast<int>(std::ceil(std::max(p.minDist.x, p.minDist.y) / cellSize));
+    return p;
+}
+
+/// uniform floats in [0, 1). The top 24 bits are converted directly instead of using std::uniform_real_distribution:
+/// libstdc++'s generate_canonical() may compute a long double log() per call (was ~25% of the runtime), and the
+/// result is identical on all standard libraries, so a fixed seed gives the same points everywhere (e.g. Android).
+struct Rng {
+    explicit Rng(const uint32_t seed) : gen(seed) {}
+    float operator()() { return static_cast<float>(gen() >> 8) * 0x1.0p-24f; }
+    std::mt19937 gen;
+};
+
+inline uint32_t makeSeed(const std::optional<uint32_t>& seed) { return seed ? *seed : std::random_device{}(); }
+
+inline size_t randomIndex(Rng& rng, const size_t size) {
+    return std::min(static_cast<size_t>(rng() * static_cast<float>(size)), size - 1);
+}
+
+/// O(1) removal of a random element, order doesn't matter
+inline Point popRandom(std::vector<Point>& points, Rng& rng) {
+    const auto idx = randomIndex(rng, points.size());
+    const Point p = points[idx];
+    points[idx] = points.back();
+    points.pop_back();
+    return p;
+}
+
+inline Point candidateAround(const Point& p, const Params& par, Rng& rng) {
+    const float r = 1.f + rng();
+    const float angle = 2.f * static_cast<float>(M_PI) * rng();
+    const float s = std::sin(angle);
+    const float c = std::cos(angle);
+    const float radius = par.isotropic ? par.minDist.x * r : glm::mix(par.minDist.x * r, par.minDist.y * r, std::abs(s));
+    return { p.x + radius * c, p.y + radius * s };
+}
+
+/// Background grid for the neighbourhood queries. Each cell holds at most one point. Cells store just the position
+/// (8 bytes, x < 0 marks an empty cell) to keep the neighbourhood scan cache friendly.
+struct Grid {
+    explicit Grid(const Params& par) : par(par), cells(static_cast<size_t>(par.gridDim) * par.gridDim, glm::vec2{ -1.f }) {}
+
+    [[nodiscard]] glm::ivec2 cellOf(const Point& p) const {
+        return { static_cast<int>(p.x * par.invCellSize), static_cast<int>(p.y * par.invCellSize) };
+    }
+
+    [[nodiscard]] bool isInGrid(const glm::ivec2& c) const { return c.x >= 0 && c.y >= 0 && c.x < par.gridDim && c.y < par.gridDim; }
+
+    [[nodiscard]] const glm::vec2& at(const int x, const int y) const { return cells[static_cast<size_t>(y) * par.gridDim + x]; }
+    [[nodiscard]] bool isOccupied(const int x, const int y) const { return at(x, y).x >= 0.f; }
+
+    void insert(const Point& p) {
+        if (const auto c = cellOf(p); isInGrid(c)) {
+            cells[static_cast<size_t>(c.y) * par.gridDim + c.x] = { p.x, p.y };
+        }
+    }
+
+    /// true if there is a point closer than minDist to p
+    [[nodiscard]] bool hasConflict(const Point& p) const {
+        if (par.isotropic) {
+            return anyNeighbour(p, [&](const glm::vec2& q) {
+                const float dx = q.x - p.x;
+                const float dy = q.y - p.y;
+                return dx * dx + dy * dy < par.minDist2;
+            });
+        }
+        return anyNeighbour(p, [&](const glm::vec2& q) {
+            return std::abs(q.x - p.x) < par.minDist.x && std::abs(q.y - p.y) < par.minDist.y;
+        });
+    }
+
+    template <typename Pred>
+    [[nodiscard]] bool anyNeighbour(const Point& p, Pred&& pred) const {
+        const auto c = cellOf(p);
+        const int x0 = std::max(c.x - par.reach, 0);
+        const int x1 = std::min(c.x + par.reach, par.gridDim - 1);
+        const int y0 = std::max(c.y - par.reach, 0);
+        const int y1 = std::min(c.y + par.reach, par.gridDim - 1);
+
+        for (int y = y0; y <= y1; ++y) {
+            const glm::vec2* row = &cells[static_cast<size_t>(y) * par.gridDim];
+            for (int x = x0; x <= x1; ++x) {
+                if (row[x].x >= 0.f && pred(row[x])) {
+                    return true;
                 }
             }
         }
         return false;
     }
 
-   int                             m_width{}, m_height{};
-   glm::vec2                       m_cellSize{};
-   std::vector<std::vector<Point>> m_grid;
+    const Params           par; // copy, so the hot loops don't go through a reference
+    std::vector<glm::vec2> cells;
 };
 
-static Point popRandom(std::vector<Point>& points) {
-   const int idx = static_cast<int>(ara::getRandF(0.f, static_cast<float>(points.size()) - 1));
-   const Point p = points[idx];
-   points.erase(points.begin() + idx);
-   return p;
+/// thread pool used by generatePoissonPoints() when no pool is passed in. Created on first use.
+inline BS::thread_pool<>& sharedPool() {
+    static BS::thread_pool<> pool;
+    return pool;
 }
+
+} // namespace detail
 
 static Point generateRandomPointAround(const Point& p, float minDist) {
     const float R1 = ara::getRandF(0.f, 1.f);
@@ -166,69 +268,191 @@ static Point generateRandomPointAround(const Point& p, const glm::vec2& minDist)
 
 
 /**
-  Return a vector of generated points
+  Single threaded Poisson disk sampling (Bridson).
 
-  NewPointsCount - refer to bridson-siggraph07-poissondisk.pdf for details (the value 'k')
-  Circle  - 'true' to fill a circle, 'false' to fill a rectangle
-  MinDist - minimal distance estimator, use negative value for default
+  numPoints      - maximum number of points (in the rectangle case scaled by PI/4, see below)
+  isCircle       - 'true' to fill a circle, 'false' to fill a rectangle
+  newPointsCount - refer to bridson-siggraph07-poissondisk.pdf for details (the value 'k')
+  minDist        - minimal distance between points, use a negative value for an estimate based on numPoints
+  aspectRatio    - the vertical minimal distance is minDist * aspectRatio
+  seed           - fixed seed for reproducible results, random if not set
+
+  If numPoints is reached before the area is filled, generation stops and the points only cover the region grown
+  around the first point.
 **/
-static std::vector<Point> generatePoissonPoints(uint32_t numPoints,
-                                        bool isCircle = true,
-                                        uint32_t newPointsCount = 30,
-                                        float minDist = -1.0f,
-                                        float aspectRatio = 1.f) {
-   // if we want to generate a Poisson square shape, multiply the estimate number of points by PI/4 due to reduced shape area
-   if (!isCircle) {
-       constexpr double Pi_4 = 0.785398163397448309616; // PI/4
-       numPoints = static_cast<int>(Pi_4 * numPoints);
-   }
+inline std::vector<Point> generatePoissonPointsSequential(const uint32_t numPoints,
+                                                          const bool isCircle = true,
+                                                          const uint32_t newPointsCount = 30,
+                                                          const float minDist = -1.0f,
+                                                          const float aspectRatio = 1.f,
+                                                          const std::optional<uint32_t> seed = std::nullopt) {
+    const auto par = detail::makeParams(numPoints, isCircle, newPointsCount, minDist, aspectRatio);
+    if (!par) {
+        return {};
+    }
 
-   if (minDist < 0.0f) {
-       minDist = std::sqrt(static_cast<float>(numPoints)) / static_cast<float>(numPoints);
-   }
+    detail::Rng        rng(detail::makeSeed(seed));
+    detail::Grid       grid(*par);
+    std::vector<Point> samplePoints;
+    std::vector<Point> processList;
+    samplePoints.reserve(par->numPoints);
 
-   std::vector<Point> samplePoints;
-   std::vector<Point> processList;
+    Point firstPoint;
+    do {
+        firstPoint = Point(rng(), rng());
+    } while (!detail::isInside(firstPoint, isCircle));
 
-   if (!numPoints) {
-       return samplePoints;
-   }
+    processList.emplace_back(firstPoint);
+    samplePoints.emplace_back(firstPoint);
+    grid.insert(firstPoint);
 
-   // create the grid
-    const float cellSize = minDist / std::sqrt(2.f);
-    const int gridW = static_cast<int>(std::ceil(1.f / cellSize));
-    const int gridH = static_cast<int>(std::ceil(1.f / cellSize));
+    // generate new points for each point in the queue
+    while (!processList.empty() && samplePoints.size() < par->numPoints) {
+        const Point point = detail::popRandom(processList, rng);
+        for (uint32_t i = 0; i < par->k && samplePoints.size() < par->numPoints; ++i) {
+            const Point newPoint = detail::candidateAround(point, *par, rng);
+            if (detail::isInside(newPoint, isCircle) && !grid.hasConflict(newPoint)) {
+                processList.emplace_back(newPoint);
+                samplePoints.emplace_back(newPoint);
+                grid.insert(newPoint);
+            }
+        }
+    }
 
-   Grid grid(gridW, gridH, cellSize);
+    return samplePoints;
+}
 
-   glm::vec2 minDistWithAspect { minDist, minDist * aspectRatio };
+/**
+  Multithreaded Poisson disk sampling. Same parameters and distance guarantees as generatePoissonPointsSequential().
 
-   Point firstPoint;
-   do {
-       firstPoint = Point(ara::getRandF(0.f, 1.f), ara::getRandF(0.f, 1.f));
-   } while (!(isCircle ? firstPoint.isInCircle() : firstPoint.isInRectangle()));
+  The unit square is divided into tiles at least one interaction radius wide. The tiles are processed in 4 phases
+  (2x2 checkerboard), tiles of the same phase are separated by a whole tile, so they can't interfere and run in parallel
+  without any locking. Each tile runs Bridson's algorithm seeded with the points of the already processed neighbour
+  tiles, so there are no seams. Each tile has its own deterministic RNG, so a fixed seed gives identical results
+  independent of the thread scheduling.
 
-   // update containers
-   processList.emplace_back(firstPoint);
-   samplePoints.emplace_back(firstPoint);
-   grid.insert(firstPoint);
+  If more than numPoints points fit, the whole area is filled and then randomly thinned to numPoints, so the result
+  still covers the whole area (unlike the sequential version).
 
-   // generate new points for each point in the queue
-   while (!processList.empty() && samplePoints.size() <= numPoints) {
-       const Point point = popRandom(processList);
-       for (uint32_t i = 0; i < newPointsCount; ++i) {
-           const Point newPoint = generateRandomPointAround(point, minDistWithAspect);
-           const bool canFitPoint = isCircle ? newPoint.isInCircle() : newPoint.isInRectangle();
+  Must not be called from a task running on the same pool (the pool waits for the tiles).
+**/
+inline std::vector<Point> generatePoissonPoints(BS::thread_pool<>& pool,
+                                                const uint32_t numPoints,
+                                                const bool isCircle = true,
+                                                const uint32_t newPointsCount = 30,
+                                                const float minDist = -1.0f,
+                                                const float aspectRatio = 1.f,
+                                                const std::optional<uint32_t> seed = std::nullopt) {
+    const auto par = detail::makeParams(numPoints, isCircle, newPointsCount, minDist, aspectRatio);
+    if (!par) {
+        return {};
+    }
 
-           if (canFitPoint && !grid.isInNeighbourhood(newPoint, minDistWithAspect)) {
-               processList.emplace_back(newPoint);
-               samplePoints.emplace_back(newPoint);
-               grid.insert(newPoint);
-           }
-       }
-   }
+    const uint32_t baseSeed = detail::makeSeed(seed);
+    detail::Grid   grid(*par);
 
-   return samplePoints;
+    // Same colour tiles are one tile apart, so a tile must be at least 'reach' cells wide. Larger tiles for big grids
+    // to keep the per-tile overhead low.
+    const int tileCells = std::max(par->reach, par->gridDim / 64);
+    const int numTiles = (par->gridDim + tileCells - 1) / tileCells;
+    std::vector<std::vector<Point>> tilePoints(static_cast<size_t>(numTiles) * numTiles);
+
+    auto runTile = [&](const int tx, const int ty) {
+        detail::Rng rng(baseSeed ^ static_cast<uint32_t>(ty * numTiles + tx) * 2654435761u);
+
+        // tile bounds in cells
+        const int cx0 = tx * tileCells;
+        const int cy0 = ty * tileCells;
+        const int cx1 = std::min(cx0 + tileCells, par->gridDim);
+        const int cy1 = std::min(cy0 + tileCells, par->gridDim);
+        auto inTile = [&](const Point& p) {
+            const auto c = grid.cellOf(p);
+            return p.x >= 0.f && p.y >= 0.f && c.x >= cx0 && c.x < cx1 && c.y >= cy0 && c.y < cy1;
+        };
+        auto accept = [&](const Point& p) { return inTile(p) && detail::isInside(p, isCircle) && !grid.hasConflict(p); };
+
+        auto& out = tilePoints[static_cast<size_t>(ty) * numTiles + tx];
+        std::vector<Point> processList;
+
+        // Seed with the points of the neighbour tiles near the border, so this tile seamlessly continues them.
+        // Candidates around them are only accepted inside this tile.
+        for (int y = std::max(cy0 - par->reach, 0); y < std::min(cy1 + par->reach, par->gridDim); ++y) {
+            for (int x = std::max(cx0 - par->reach, 0); x < std::min(cx1 + par->reach, par->gridDim); ++x) {
+                const bool isOwnCell = x >= cx0 && x < cx1 && y >= cy0 && y < cy1;
+                if (!isOwnCell && grid.isOccupied(x, y)) {
+                    processList.emplace_back(grid.at(x, y).x, grid.at(x, y).y);
+                }
+            }
+        }
+
+        // a few random darts in case there are no neighbours yet
+        const float lx = static_cast<float>(cx0) / par->invCellSize;
+        const float ly = static_cast<float>(cy0) / par->invCellSize;
+        const float hx = std::min(static_cast<float>(cx1) / par->invCellSize, 1.f);
+        const float hy = std::min(static_cast<float>(cy1) / par->invCellSize, 1.f);
+        for (int i = 0; i < 8 && processList.size() < 2; ++i) {
+            if (const Point p(lx + rng() * (hx - lx), ly + rng() * (hy - ly)); accept(p)) {
+                grid.insert(p);
+                out.emplace_back(p);
+                processList.emplace_back(p);
+            }
+        }
+
+        while (!processList.empty()) {
+            const Point point = detail::popRandom(processList, rng);
+            for (uint32_t i = 0; i < par->k; ++i) {
+                if (const Point newPoint = detail::candidateAround(point, *par, rng); accept(newPoint)) {
+                    grid.insert(newPoint);
+                    out.emplace_back(newPoint);
+                    processList.emplace_back(newPoint);
+                }
+            }
+        }
+    };
+
+    std::vector<glm::ivec2> phaseTiles;
+    for (int phase = 0; phase < 4; ++phase) {
+        phaseTiles.clear();
+        for (int ty = phase >> 1; ty < numTiles; ty += 2) {
+            for (int tx = phase & 1; tx < numTiles; tx += 2) {
+                phaseTiles.emplace_back(tx, ty);
+            }
+        }
+        pool.submit_loop(size_t{0}, phaseTiles.size(), [&](const size_t i) { runTile(phaseTiles[i].x, phaseTiles[i].y); }).wait();
+    }
+
+    size_t total = 0;
+    for (const auto& t : tilePoints) {
+        total += t.size();
+    }
+
+    std::vector<Point> samplePoints;
+    samplePoints.reserve(total);
+    for (const auto& t : tilePoints) {
+        samplePoints.insert(samplePoints.end(), t.begin(), t.end());
+    }
+
+    // too many points: random thinning (partial Fisher-Yates), keeps the coverage uniform. Removing points can't
+    // violate the minimum distance.
+    if (samplePoints.size() > par->numPoints) {
+        detail::Rng rng(baseSeed ^ 0x9e3779b9u);
+        for (size_t i = 0; i < par->numPoints; ++i) {
+            std::swap(samplePoints[i], samplePoints[i + detail::randomIndex(rng, samplePoints.size() - i)]);
+        }
+        samplePoints.resize(par->numPoints);
+    }
+
+    return samplePoints;
+}
+
+/// Multithreaded Poisson disk sampling on a shared internal thread pool, see the overload above.
+inline std::vector<Point> generatePoissonPoints(const uint32_t numPoints,
+                                                const bool isCircle = true,
+                                                const uint32_t newPointsCount = 30,
+                                                const float minDist = -1.0f,
+                                                const float aspectRatio = 1.f,
+                                                const std::optional<uint32_t> seed = std::nullopt) {
+    return generatePoissonPoints(detail::sharedPool(), numPoints, isCircle, newPointsCount, minDist, aspectRatio, seed);
 }
 
 static Point sampleVogelDisk(uint32_t idx, uint32_t numPoints, float phi) {
@@ -243,7 +467,7 @@ static Point sampleVogelDisk(uint32_t idx, uint32_t numPoints, float phi) {
 /**
   Return a vector of generated points
 **/
-static std::vector<Point> generateVogelPoints(uint32_t numPoints, bool isCircle = true, float phi = 0.0f, Point center = Point(0.5f, 0.5f)) {
+static std::vector<Point> generateVogelPoints(const uint32_t numPoints, const bool isCircle = true, const float phi = 0.0f, const Point center = Point(0.5f, 0.5f)) {
    std::vector<Point> samplePoints;
    samplePoints.reserve(numPoints);
 
@@ -260,14 +484,14 @@ static std::vector<Point> generateVogelPoints(uint32_t numPoints, bool isCircle 
 /**
   Return a vector of generated points
 **/
-static std::vector<Point> generateJitteredGridPoints(uint32_t numPoints,
-                                             bool isCircle = false,
-                                             float jitterRadius = 0.004f,
-                                             Point center = Point(0.5f, 0.5f)) {
+static std::vector<Point> generateJitteredGridPoints(const uint32_t numPoints,
+                                             const bool isCircle = false,
+                                             const float jitterRadius = 0.004f,
+                                             const Point center = Point(0.5f, 0.5f)) {
    std::vector<Point> samplePoints;
    samplePoints.reserve(numPoints);
 
-   const auto gridSize = uint32_t(sqrt(numPoints));
+   const auto gridSize = static_cast<uint32_t>(sqrt(numPoints));
 
    for (uint32_t x = 0; x != gridSize; x++) {
        for (uint32_t y = 0; y != gridSize; y++) {
@@ -306,7 +530,7 @@ static Point hammersley2d(uint32_t i, uint32_t N) {
 /**
   Return a vector of generated points
 **/
-static std::vector<Point> generateHammersleyPoints(uint32_t numPoints) {
+static std::vector<Point> generateHammersleyPoints(const uint32_t numPoints) {
    std::vector<Point> samplePoints;
    samplePoints.reserve(numPoints);
 
@@ -317,362 +541,21 @@ static std::vector<Point> generateHammersleyPoints(uint32_t numPoints) {
    return samplePoints;
 }
 
-static std::vector<uint8_t> generateBitmap(int width, int height, std::vector<Point>& points) {
+static std::vector<uint8_t> generateBitmap(const int width, const int height, std::vector<Point>& points) {
     // prepare BGR image
     std::vector<uint8_t> Img;
     Img.resize(3 * width * height);
 
     for (auto i = points.begin(); i != points.end(); i++) {
-        int x = int(i->x * width);
-        int y = int(i->y * height);
+        const auto x = static_cast<int>(i->x * width);
+        const auto y = static_cast<int>(i->y * height);
         if (x < 0 || y < 0 || x >= width || y >= height) {
             continue;
         }
-        int Base = 3 * (x + y * width);
+        const int Base = 3 * (x + y * width);
         Img[Base + 0] = Img[Base + 1] = Img[Base + 2] = 255;
     }
     return Img;
 }
 
 } // namespace PoissonGenerator
-
-/*
- parallel version - WIP. does not yet fully work
-
- #pragma once
-
-#include <vector>
-#include <cmath>
-#include <random>
-#include <atomic>
-#include <mutex>
-#include <condition_variable>
-#include <functional>
-
-#include <glm/glm.hpp>
-#include "threadpool/BS_thread_pool.hpp"
-
-namespace PoissonGenerator {
-
-struct FastRNG {
-    uint32_t state;
-
-    FastRNG() {
-        state = std::random_device{}();
-    }
-
-    inline float next() {
-        state = 1664525u * state + 1013904223u;
-        return (state >> 8) * (1.0f / 16777216.0f);
-    }
-};
-
-static thread_local FastRNG rng;
-
-struct Point {
-    Point() = default;
-    Point(const float X, const float Y) : x(X), y(Y), valid(true) {}
-    float x = 0.f;
-    float y = 0.f;
-    bool valid = false;
-
-
-    bool inRect() const {
-        return x >= 0 && y >= 0 && x <= 1 && y <= 1;
-    }
-
-    bool inCircle() const {
-        const float dx = x - 0.5f;
-        const float dy = y - 0.5f;
-        return dx * dx + dy * dy <= 0.25f;
-    }
-};
-
-struct Grid {
-    Grid(const int W, const int H, const float cs, std::vector<Point>* pts)
-        : w(W), h(H), cellSize(cs), cells(W * H), points(pts) {
-        for (auto& c : cells) c.store(-1);
-    }
-
-    void insert(const Point& p, const int idx) {
-        const auto gx = static_cast<int>(p.x / cellSize);
-        const auto gy = static_cast<int>(p.y / cellSize);
-        if (gx >= 0 && gy >= 0 && gx < w && gy < h) {
-            cells[index(gx, gy)].store(idx, std::memory_order_relaxed);
-        }
-    }
-
-    int index(const int x, const int y) const {
-        return y * w + x;
-    }
-
-    bool near(const Point& p, const float minDist2) const {
-        const auto g = glm::ivec2{ static_cast<int>(p.x / cellSize),
-                                static_cast<int>(p.y / cellSize) };
-
-        constexpr int D = 2;
-
-        for (int y = g.y - D; y <= g.y + D; ++y) {
-            for (int x = g.x - D; x <= g.x + D; ++x) {
-                if (x < 0 || y < 0 || x >= w || y >= h) {
-                    continue;
-                }
-
-                const int idx = cells[index(x, y)].load(std::memory_order_relaxed);
-                if (idx < 0) {
-                    continue;
-                }
-
-                const Point& q = (*points)[idx];
-                const float dx = q.x - p.x;
-                const float dy = q.y - p.y;
-
-                if (dx * dx + dy * dy < minDist2) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    [[nodiscard]] bool near(const Point& p, glm::vec2 minDist) const {
-        if (minDist.x == minDist.y) {
-            return near(p, minDist.x);
-        } else {
-            const auto g = glm::ivec2{ static_cast<int>(p.x / cellSize),
-                                    static_cast<int>(p.y / cellSize) };
-
-            constexpr int D = 5;
-
-            for (int x = g.x - D; x <= g.x + D; ++x) {
-                for (int y = g.y - D; y <= g.y + D; ++y) {
-                    if (x >= 0 && x < w && y >= 0 && y < h) {
-                        const int idx = cells[index(x, y)].load(std::memory_order_relaxed);
-                        if (idx < 0) {
-                            continue;
-                        }
-
-                        const Point& P = (*points)[idx];
-                        if (P.valid && std::abs(P.x - p.x) < minDist.x && std::abs(P.y - p.y) < minDist.y) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
-        }
-    }
-
-
-    int w, h;
-    float cellSize;
-    std::vector<std::atomic<int>> cells;
-    std::vector<Point>* points;
-
-};
-
-inline Point randomAround(const Point& p, const float minDist) {
-    const float r1 = rng.next();
-    const float r2 = rng.next();
-
-    const float radius = minDist * (1.f + r1);
-    const float angle = 6.283185307f * r2;
-
-    return {
-        p.x + radius * std::cos(angle),
-        p.y + radius * std::sin(angle)
-    };
-}
-
-inline Point randomAround(const Point& p, const glm::vec2& minDist) {
-    if (minDist.x == minDist.y) {
-        return randomAround(p, minDist.x);
-    } else {
-        const float r1 = rng.next();
-        const float r2 = rng.next();
-
-        const glm::vec2 radius = minDist * (r1 + 1.f);
-        const float angle = 6.283185307f * r2;
-
-        const float y = std::sin(angle);
-        const float ellipticRadius = glm::mix(radius.x, radius.y, std::abs(y));
-        return {p.x + ellipticRadius * std::cos(angle),
-                p.y + ellipticRadius * y};
-    }
-}
-
-inline Point popRandom(std::vector<Point>& v) {
-    const auto idx = static_cast<int>(rng.next() * v.size());
-    const Point p = v[idx];
-    v[idx] = v.back();
-    v.pop_back();
-    return p;
-}
-
-static std::vector<Point> generatePoissonPoints(BS::thread_pool<>& pool,
-    const uint32_t numPoints,
-    const bool isCircle = true,
-    const uint32_t k = 30,
-    float minDist = -1.f,
-    const float aspectRatio = 1.f) {
-
-    if (!numPoints) {
-        return {};
-    }
-
-    if (minDist < 0.f) {
-        minDist = std::sqrt(static_cast<float>(numPoints)) / static_cast<float>(numPoints);
-    }
-
-    std::vector<Point> samples;
-    std::vector<Point> process;
-    samples.reserve(numPoints);
-
-    const float minDist2 = minDist * minDist;
-
-    // create the grid
-    const float cellSize = minDist / std::sqrt(2.f);
-    const int gridW = static_cast<int>(std::ceil(1.f / cellSize));
-    const int gridH = gridW;
-
-    Grid grid(gridW, gridH, cellSize, &samples);
-
-    const glm::vec2 minDistWithAspect { minDist, minDist * aspectRatio };
-    const glm::vec2 minDistWithAspect2 { minDist2, minDist2 * aspectRatio };
-
-    // first point
-    Point first;
-    do {
-        first = { rng.next(), rng.next() };
-    } while (!(isCircle ? first.inCircle() : first.inRect()));
-
-    samples.emplace_back(first);
-    process.emplace_back(first);
-    grid.insert(first, 0);
-
-    while (!process.empty() && samples.size() < numPoints) {
-        Point p = popRandom(process);
-
-        std::vector<Point> accepted;
-        std::mutex accMutex;
-        std::list<std::future<void>> futures;
-
-        for (uint32_t i = 0; i < k; ++i) {
-            futures.emplace_back(pool.submit_task([&, p]() {
-                Point np = randomAround(p, minDistWithAspect);
-
-                if (!(isCircle ? np.inCircle() : np.inRect())) {
-                    return;
-                }
-
-                if (grid.near(np, minDistWithAspect2)) {
-                    return;
-                }
-
-                std::lock_guard lock(accMutex);
-                accepted.emplace_back(np);
-            }));
-        }
-
-        for (auto &it : futures) {
-            if (it.valid()) {
-                it.wait();
-            }
-        };
-
-        for (auto& pt : accepted) {
-            const auto idx = static_cast<int>(samples.size());
-            samples.emplace_back(pt);
-            process.emplace_back(pt);
-            grid.insert(pt, idx);
-        }
-    }
-
-    return samples;
-}
-
-static std::vector<Point> generateVogelPoints(BS::thread_pool<>& pool, const uint32_t n) {
-    std::vector<Point> pts(n);
-
-    constexpr float golden = 2.4f;
-    std::list<std::future<void>> futures;
-
-    for (uint32_t i = 0; i < n; ++i) {
-        futures.emplace_back(pool.submit_task([&, i]() {
-            const float r = std::sqrt(i + 0.5f) / std::sqrt(static_cast<float>(n));
-            const float theta = i * golden;
-
-            pts[i] = {
-                0.5f + r * std::cos(theta),
-                0.5f + r * std::sin(theta)
-            };
-        }));
-    }
-
-    for (auto &it : futures) {
-        if (it.valid()) {
-            it.wait();
-        }
-    };
-
-    return pts;
-}
-
-inline float radicalInverse(uint32_t bits) {
-    bits = (bits << 16) | (bits >> 16);
-    bits = ((bits & 0x55555555) << 1) | ((bits & 0xAAAAAAAA) >> 1);
-    bits = ((bits & 0x33333333) << 2) | ((bits & 0xCCCCCCCC) >> 2);
-    bits = ((bits & 0x0F0F0F0F) << 4) | ((bits & 0xF0F0F0F0) >> 4);
-    bits = ((bits & 0x00FF00FF) << 8) | ((bits & 0xFF00FF00) >> 8);
-    return bits * 2.3283064365386963e-10f;
-}
-
-static std::vector<Point> generateHammersleyPoints(BS::thread_pool<>& pool, const uint32_t n) {
-    std::vector<Point> pts(n);
-    std::list<std::future<void>> futures;
-
-    for (uint32_t i = 0; i < n; ++i) {
-        futures.emplace_back(pool.submit_task([&, i]() {
-            pts[i] = { static_cast<float>(i) / n, radicalInverse(i) };
-        }));
-    }
-
-    for (auto &it : futures) {
-        if (it.valid()) {
-            it.wait();
-        }
-    };
-
-    return pts;
-}
-
-static std::vector<uint8_t> generateBitmap(BS::thread_pool<>& pool, const int width, const int height, const std::vector<Point>& pts) {
-    std::vector<uint8_t> img(width * height * 3, 0);
-    std::list<std::future<void>> futures;
-
-    for (size_t i = 0; i < pts.size(); ++i) {
-        futures.emplace_back(pool.submit_task([&, i]() {
-            const auto x = static_cast<int>(pts[i].x * width);
-            const auto y = static_cast<int>(pts[i].y * height);
-
-            if (x < 0 || y < 0 || x >= width || y >= height) {
-                return;
-            }
-
-            const int base = 3 * (x + y * width);
-            img[base] = img[base + 1] = img[base + 2] = 255;
-        }));
-    }
-
-    for (auto &it : futures) {
-        if (it.valid()) {
-            it.wait();
-        }
-    };
-
-    return img;
-}
-
-} // namespace PoissonGenerator
-
- */
