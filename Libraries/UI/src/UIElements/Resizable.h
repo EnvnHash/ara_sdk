@@ -19,6 +19,7 @@ public:
         const glm::vec2& newSize{};
         const align alignX{};
         const valign alignY{};
+        const glm::vec2& parentContScale{};
     };
 
     Resizable();

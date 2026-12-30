@@ -130,31 +130,32 @@ void Resizable::resizeFromCorner(const Corner corner, const vec2& movedPix) {
 }
 
 ivec2 Resizable::getNewSize(const Corner corner, const vec2& movedPix) const {
+    // the map is shared between all instances, so the lambdas must not capture this
     static unordered_map<Corner, function<ivec2(const dragPar&)>> funcMap{
-        {Corner::bottomRight, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2((dp.dragStartSize + dp.movedPix / m_parentContScale)));
-        }}, {Corner::topLeft, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2(dp.dragStartSize - dp.movedPix / m_parentContScale));
-        }}, {Corner::bottomLeft, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2{dp.dragStartSize.x - dp.movedPix.x / m_parentContScale.x,
-                dp.dragStartSize.y + dp.movedPix.y / m_parentContScale.y });
-        }}, {Corner::topRight, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2{dp.dragStartSize.x + dp.movedPix.x / m_parentContScale.x,
-                dp.dragStartSize.y - dp.movedPix.y / m_parentContScale.y });
-        }}, {Corner::top, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2(dp.dragStartSize.x, dp.dragStartSize.y - dp.movedPix.y / m_parentContScale.y));
-        }}, {Corner::bottom, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2(dp.dragStartSize.x, dp.dragStartSize.y + dp.movedPix.y / m_parentContScale.y));
-        }}, {Corner::right, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2(dp.dragStartSize.x + dp.movedPix.x / m_parentContScale.x, dp.dragStartSize.y));
-        }}, {Corner::left, [this](const dragPar& dp) {
-            return max(dp.minSize, ivec2(dp.dragStartSize.x - dp.movedPix.x / m_parentContScale.x, dp.dragStartSize.y));
+        {Corner::bottomRight, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2((dp.dragStartSize + dp.movedPix / dp.parentContScale)));
+        }}, {Corner::topLeft, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2(dp.dragStartSize - dp.movedPix / dp.parentContScale));
+        }}, {Corner::bottomLeft, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2{dp.dragStartSize.x - dp.movedPix.x / dp.parentContScale.x,
+                dp.dragStartSize.y + dp.movedPix.y / dp.parentContScale.y });
+        }}, {Corner::topRight, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2{dp.dragStartSize.x + dp.movedPix.x / dp.parentContScale.x,
+                dp.dragStartSize.y - dp.movedPix.y / dp.parentContScale.y });
+        }}, {Corner::top, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2(dp.dragStartSize.x, dp.dragStartSize.y - dp.movedPix.y / dp.parentContScale.y));
+        }}, {Corner::bottom, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2(dp.dragStartSize.x, dp.dragStartSize.y + dp.movedPix.y / dp.parentContScale.y));
+        }}, {Corner::right, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2(dp.dragStartSize.x + dp.movedPix.x / dp.parentContScale.x, dp.dragStartSize.y));
+        }}, {Corner::left, [](const dragPar& dp) {
+            return max(dp.minSize, ivec2(dp.dragStartSize.x - dp.movedPix.x / dp.parentContScale.x, dp.dragStartSize.y));
         }}, {Corner::center, [](const dragPar& dp) {
             return dp.dragStartSize;
         }}
     };
 
-    const dragPar dp{movedPix, m_minSize, m_dragStartPos, m_dragStartSize, {}};
+    const dragPar dp{movedPix, m_minSize, m_dragStartPos, m_dragStartSize, {}, m_alignX, m_alignY, m_parentContScale };
     return funcMap[corner](dp);
 }
 
@@ -177,11 +178,11 @@ ivec2 Resizable::getNewPos(const Corner corner, const vec2& movedPix, const vec2
         }}, {Corner::left, [](const dragPar& dp) {
             return ivec2{ getNewXPosLeftHandle(dp), getNewYPosCenterHandle(dp) };
         }}, {Corner::center, [](const dragPar& dp) {
-            return dp.dragStartPos + dp.movedPix;
+            return dp.dragStartPos + dp.movedPix / dp.parentContScale;
         }}
     };
 
-    const dragPar dp{movedPix, m_minSize, m_dragStartPos, m_dragStartSize, newSize, m_alignX, m_alignY };
+    const dragPar dp{movedPix, m_minSize, m_dragStartPos, m_dragStartSize, newSize, m_alignX, m_alignY, m_parentContScale };
     return funcMap[corner](dp);
 }
 
