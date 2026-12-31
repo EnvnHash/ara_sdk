@@ -14,11 +14,15 @@ public:
     void initPaintShader() override;
     void initVisualizationShader();
     void initFillShader();
+    void initCopyPlaneShader();
 
     bool draw(uint32_t& objId) override;
     bool drawIndirect(uint32_t& objId) override;
 
     void fillByTexture(GLuint texId, glm::vec4 selectColor, uint32_t destBit) const;
+
+    /// replaces the bit plane destBit by a copy of srcBit (both 0-31), all other planes are kept. Can be undone
+    void copyPlane(int srcBit, int destBit);
 
     void setDrawId(const int id) { m_drawID = id; }
     void setPaintMode(const bool additive) { m_drawAdditive = additive; }
@@ -34,6 +38,7 @@ protected:
     int m_visualizationID = 0;
     Shaders* m_visShader = nullptr;
     Shaders* m_fillByTextureShader = nullptr;
+    Shaders* m_copyPlaneShader = nullptr;
 };
 
 } // namespace ara

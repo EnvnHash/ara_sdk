@@ -20,6 +20,7 @@ void PaintImageIdMap::init() {
         initPaintShader();
         initVisualizationShader();
         initFillShader();
+        initCopyPlaneShader();
         initFbo();
         saveState();
     }
@@ -180,6 +181,32 @@ void PaintImageIdMap::initFillShader() {
     m_fillByTextureShader = m_sharedRes->shCol->add("paintImageIdMapFillByTextureShader", fillVert, fillFrag);
 }
 
+void PaintImageIdMap::initCopyPlaneShader() {
+    const auto vert = ShaderCollector::getShaderHeader() + STRINGIFY(
+        void main() {
+            const vec2[4] quadVertices = vec2[4](vec2(-1., -1.), vec2(1., -1.), vec2(-1., 1.), vec2(1., 1.));
+            gl_Position = vec4(quadVertices[gl_VertexID], 0.0, 1.0);
+        }
+    );
+
+    const auto frag = ShaderCollector::getShaderHeader() + STRINGIFY(
+        layout(location = 0) out vec4 fragColor;
+
+        uniform sampler2D tex;
+        uniform int srcBit;
+        uniform int destBit;
+
+        void main() {
+            uint packedColor = packUnorm4x8(texelFetch(tex, ivec2(gl_FragCoord.xy), 0));
+            uint bit = (packedColor >> srcBit) & 1u;
+            packedColor = (packedColor & ~(1u << destBit)) | (bit << destBit);
+            fragColor = unpackUnorm4x8(packedColor);
+        }
+    );
+
+    m_copyPlaneShader = m_sharedRes->shCol->add("paintImageIdMapCopyPlaneShader", vert, frag);
+}
+
 bool PaintImageIdMap::draw(uint32_t& objId) {
     return drawFunc(objId);
 }
@@ -299,6 +326,45 @@ void PaintImageIdMap::fillByTexture(const GLuint texId, vec4 selectColor, const 
     m_fbo->unbind();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
+    m_sharedRes->setDrawFlag(true); // Request redrawing of the UI
+}
+
+void PaintImageIdMap::copyPlane(const int srcBit, const int destBit) {
+    if (!(m_tex || m_texId) || !m_copyPlaneShader || !m_fbo || !m_sharedRes || m_locked) {
+        return;
+    }
+    if (srcBit < 0 || srcBit > 31 || destBit < 0 || destBit > 31) {
+        LOGE << "PaintImageIdMap::copyPlane ids must be in the range 0-31, got " << srcBit << " and " << destBit;
+        return;
+    }
+    if (srcBit == destBit) {
+        return;
+    }
+
+    m_fbo->bind();
+    m_copyPlaneShader->begin();
+    glDisable(GL_BLEND);
+
+    m_copyPlaneShader->setUniform1i("tex", 0);
+    m_copyPlaneShader->setUniform1i("srcBit", srcBit);
+    m_copyPlaneShader->setUniform1i("destBit", destBit);
+
+    if (m_tex) {
+        m_tex->bind(0);
+    } else {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_texId);
+    }
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+
+    glBindVertexArray(*m_sharedRes->nullVao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    m_fbo->unbind();
+    glEnable(GL_BLEND);
+
+    saveState();
     m_sharedRes->setDrawFlag(true); // Request redrawing of the UI
 }
 
