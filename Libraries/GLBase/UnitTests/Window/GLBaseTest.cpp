@@ -238,6 +238,14 @@ TEST_F(GLBaseClassTest, GetAndSwitchNativeContext) {
 #endif
 }
 
+TEST_F(GLBaseClassTest, HasCurrentContext) {
+    ASSERT_TRUE(m_glbase.init(false));
+    m_glbase.makeCurrent();
+    EXPECT_TRUE(GLBase::hasCurrentCtx());
+    GLFWWindow::makeNoneCurrent();
+    EXPECT_FALSE(GLBase::hasCurrentCtx());
+}
+
 TEST_F(GLBaseClassTest, ResourcePaths) {
     m_glbase.setResRootPath("someFolder");
 #ifdef ARA_USE_CMRC

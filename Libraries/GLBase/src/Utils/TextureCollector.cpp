@@ -23,6 +23,15 @@ using namespace std;
 
 namespace ara {
 
+TextureCollector::~TextureCollector() {
+    // textures left are deleted along with the map
+    for (auto &element : m_texMap | views::values) {
+        for (auto &cb : element.removeCbs | views::values) {
+            cb();
+        }
+    }
+}
+
 Texture *TextureCollector::add(const std::filesystem::path &fileName) {
     if (fileName.empty()) {
         LOGE << "TextureCollector::add Error: emtpy filename";
@@ -125,15 +134,15 @@ auto TextureCollector::remove(const std::filesystem::path &fileName) {
     return m_texMap.end();
 }
 
-void TextureCollector::addRemoveCb(const std::string &fileName, const std::function<void()>& f) {
+void TextureCollector::addRemoveCb(const std::string &fileName, const std::function<void()>& f, const void* owner) {
     if (const auto it = m_texMap.find(fileName); it != m_texMap.end()) {
-        it->second.removeCbs.emplace(fileName, f);
+        it->second.removeCbs.insert_or_assign(owner, f);
     }
 }
 
-void TextureCollector::removeRemoveCb(const std::string &fileName) {
+void TextureCollector::removeRemoveCb(const std::string &fileName, const void* owner) {
     if (const auto it = m_texMap.find(fileName); it != m_texMap.end()) {
-        it->second.removeCbs.erase(fileName);
+        it->second.removeCbs.erase(owner);
     }
 }
 
@@ -157,6 +166,23 @@ void TextureCollector::clear() {
         texIt = remove(texIt->first);
     }
     m_texMap.clear();
+}
+
+void TextureRemoveCb::set(TextureCollector& collector, const std::string& fileName, const std::function<void()>& f) {
+    reset();
+    m_collector = &collector;
+    m_fileName  = fileName;
+    collector.addRemoveCb(fileName, [this, f] {
+        m_collector = nullptr;  // the collector deletes the callback itself
+        f();
+    }, this);
+}
+
+void TextureRemoveCb::reset() {
+    if (m_collector) {
+        m_collector->removeRemoveCb(m_fileName, this);
+        m_collector = nullptr;
+    }
 }
 
 }  // namespace ara

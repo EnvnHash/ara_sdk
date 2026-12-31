@@ -767,7 +767,7 @@ UIApplication* UINode::getApp() const {
 }
 
 void UINode::execOnGl(const std::string& identifier, const std::function<bool()>& f) {
-    if (const auto ctx = GLBase::getGLCtx(); ctx.ctx) {
+    if (GLBase::hasCurrentCtx()) {
         f();
     } else if (m_sharedRes) {
         static_cast<UIWindow *>(m_sharedRes->win)->addGlCb(this, identifier, f);

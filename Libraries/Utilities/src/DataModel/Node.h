@@ -533,7 +533,6 @@ protected:
     std::deque<std::vector<std::uint8_t>>::iterator m_undoBufIt;
     size_t                                          m_maxUndoBufSize=0;
     std::optional<std::function<void()>>            m_postLoadCb;
-    std::list<std::function<void()>*>               m_postCbList;
     std::map<std::string, memberVar>                m_memberVars;
 
     static inline std::unordered_map<std::string, std::pair<std::vector<std::string>, bool>> m_classKeys;

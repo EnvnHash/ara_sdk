@@ -285,7 +285,6 @@ public:
     void removeGlCbs(void* cbName) { WindowBase::eraseGlCb(cbName); }
 
     // UI Elements
-    UINode                                m_uiRoot;
     std::unique_ptr<ObjectMapInteraction> m_objSel;
     cpEditMode                            m_cp_editM = cpEditMode::Move;
 
@@ -370,6 +369,11 @@ protected:
 
     std::list<UINode*>  m_draggingNodeTree;
     std::mutex*         m_extDrawMtx = nullptr;
+
+public:
+    // Must stay the last member: members are destroyed in reverse order, and the destructors of the nodes still access
+    // the window (UINode::~UINode() calls onNodeRemove())
+    UINode m_uiRoot;
 };
 
 }  // namespace ara

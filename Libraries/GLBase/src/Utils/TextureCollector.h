@@ -28,12 +28,14 @@ class AssetManager;
 class TextureCollectorElement {
 public:
     Texture                                                 texture;
-    std::unordered_map<std::string, std::function<void()>>  removeCbs;
+    std::unordered_map<const void*, std::function<void()>>  removeCbs;  // one for each owner
     std::filesystem::file_time_type                         time{};
 };
 
 class TextureCollector {
 public:
+    TextureCollector() = default;
+    ~TextureCollector();
     void init(GLBase *glBase) { m_glBase = glBase; }
     Texture *add(const std::filesystem::path &fileName);
     void addCommon(const std::string &fn, int32_t mipMapLevel, const std::filesystem::path *dataPath);
@@ -41,8 +43,10 @@ public:
     Texture *add(std::vector<uint8_t>& vp, const std::string &fileName, const std::filesystem::path *dataPath, int32_t mipMapLevel);
     Texture *addFromMem(const std::filesystem::path &fileName, const std::filesystem::path &dataPath, int32_t mipMapLevel);
     Texture *addFromAssetManager(const std::string &fn, int mipMapLevel, bool forceReload=false);
-    void addRemoveCb(const std::string &fileName, const std::function<void()>& f);
-    void removeRemoveCb(const std::string &fileName);
+    /// f is called when the texture is removed. Each owner can set one callback per texture. If f accesses an object, it
+    /// has to be removed before the object is destroyed, TextureRemoveCb does this automatically
+    void addRemoveCb(const std::string &fileName, const std::function<void()>& f, const void* owner = nullptr);
+    void removeRemoveCb(const std::string &fileName, const void* owner = nullptr);
     auto remove(const std::filesystem::path &fileName);
     Texture *checkForExistence(const std::string &fileName, const std::filesystem::path *dataPath,
                                const std::function<Texture*()>& f);
@@ -51,6 +55,22 @@ public:
 private:
     std::unordered_map<std::string, TextureCollectorElement>    m_texMap;
     GLBase*                                                     m_glBase = nullptr;
+};
+
+/// callback for the removal of a texture, which is unregistered as soon as this object is destroyed
+class TextureRemoveCb {
+public:
+    TextureRemoveCb() = default;
+    TextureRemoveCb(const TextureRemoveCb&) = delete;
+    TextureRemoveCb& operator=(const TextureRemoveCb&) = delete;
+    ~TextureRemoveCb() { reset(); }
+
+    void set(TextureCollector& collector, const std::string& fileName, const std::function<void()>& f);
+    void reset();
+
+private:
+    TextureCollector*   m_collector = nullptr;
+    std::string         m_fileName;
 };
 
 }  // namespace ara

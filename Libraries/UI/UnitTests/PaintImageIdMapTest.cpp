@@ -98,6 +98,23 @@ TEST(UITest, PaintImageIdMapMultipleIds) {
     }, 300, 300);
 }
 
+/// section with less pixels than the shown size, must be paintable up to its right bottom corner
+TEST(UITest, PaintImageIdMapSectionSmallerThanNode) {
+    appBody([&](const UIApplication &app) {
+        auto& img = addImage(app);
+        img.setSectionPos({0, 0});
+        img.setSectionSize({100, 100});
+        img.setBrush(getStdBrush(0.0f));
+        img.setVisualizationID(0);
+        iterate(app);
+        simulateMouseClick(app, 220, 220);
+        iterate(app);
+    }, [&](const UIApplication &app) {
+        EXPECT_EQ(getPixels(220, 79, 1, 1)[0], 255);
+        EXPECT_EQ(getPixels(80, 220, 1, 1)[0], 0);
+    }, 300, 300);
+}
+
 TEST(UITest, PaintImageIdMapFillByTexture) {
     appBody([&](const UIApplication &app) {
         auto& img = addImage(app);

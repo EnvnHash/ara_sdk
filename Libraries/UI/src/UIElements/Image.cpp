@@ -512,8 +512,10 @@ void Image::loadImg(const bool forceReload) {
 
         m_texSize   = { m_tex->getWidth(), m_tex->getHeight() };
 
-        texCol.addRemoveCb(m_imageFile, [this]{
-            m_tex = nullptr;
+        m_texRemoveCb.set(texCol, m_imageFile, [this, tex = m_tex]{
+            if (m_tex == tex) {     // may have been replaced in the meantime
+                m_tex = nullptr;
+            }
         });
 
         if (m_sizeToAspect && getAspect() != m_texAspect) {
@@ -656,10 +658,7 @@ void Image::removeGLResources() {
     }
     m_tex = nullptr;
     m_inited = false;
-    if (getSharedRes() && getSharedRes()->glbase) {
-        auto& texCol = getSharedRes()->glbase->textureCollector();
-        texCol.removeRemoveCb(m_imageFile);
-    }
+    m_texRemoveCb.reset();
 }
 
 }  // namespace ara

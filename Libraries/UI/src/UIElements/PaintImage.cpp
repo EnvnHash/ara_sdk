@@ -323,7 +323,7 @@ void PaintImage::paint(const vec2& mousePos) {
     m_brushBlock.update();
     m_brushBlock.bind();
 
-    std::array transPos = { mousePos, vec2(0.0), vec2(m_secSize) };
+    std::array transPos = { mousePos, vec2(0.0), m_size };  // relative to the node
     if (m_secSize.x != 0 && m_secSize.y != 0) {
         for (auto &it : transPos) {
             it = vec2(m_secPos) + it / m_size * vec2(m_secSize); // fbo pos in pixels

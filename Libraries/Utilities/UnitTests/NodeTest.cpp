@@ -236,6 +236,19 @@ TEST(Functional_Node, PostLoadCb) {
     EXPECT_EQ(child->m_postLoadCbCalled, 1);
 }
 
+/// each load must only call the callbacks of the nodes it has loaded itself, not the ones of previous loads again
+TEST(Functional_Node, PostLoadCbOncePerLoad) {
+    TestClass tc;
+    tc.push<ChildTestClass>();
+    const auto child = dynamic_cast<ChildTestClass*>(tc.children().front().get());
+
+    const auto j = tc.asJson();
+    tc.deserialize(j);
+    EXPECT_EQ(child->m_postLoadCbCalled, 1);
+    tc.deserialize(j);
+    EXPECT_EQ(child->m_postLoadCbCalled, 2);
+}
+
 TEST(Functional_Node, SignalAddChild) {
     bool preCalled = false;
     bool postCalled = false;

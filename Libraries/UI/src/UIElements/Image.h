@@ -7,6 +7,7 @@
 #include <Utils/PBO.h>
 #include <Utils/PingPongFbo.h>
 #include <Utils/FBO.h>
+#include <Utils/TextureCollector.h>
 
 #include "UIElements/Div.h"
 
@@ -109,6 +110,7 @@ protected:
     void setBlendFunc() const;
 
     Texture                     *m_tex     = nullptr;
+    TextureRemoveCb              m_texRemoveCb;
     Shaders                     *m_texShdr = nullptr;
     std::unique_ptr<PingPongFbo> m_uplFbo;
     PBO                          m_uplPbo;

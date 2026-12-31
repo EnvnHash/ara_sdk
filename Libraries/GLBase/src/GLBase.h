@@ -96,6 +96,7 @@ public:
     int32_t maxNrAttachments();
     void setAppMsgStaticInfoNumLines(size_t count);
     static GLNativeCtxHnd getGLCtx();
+    static bool hasCurrentCtx(); // also true for contexts getGLCtx() doesn't know, e.g. EGL contexts of GLFW on Wayland
 
 #if defined(ARA_USE_GLFW) || defined(ARA_USE_EGL)
     GLWindow *getWin();

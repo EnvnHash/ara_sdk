@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Utils/TextureCollector.h>
+
 #include "UIElements/Div.h"
 
 namespace ara {
@@ -35,6 +37,7 @@ public:
 private:
     Shaders*        m_shader  = nullptr;
     Texture*        m_tex     = nullptr;
+    TextureRemoveCb m_texRemoveCb;
     AssetImageBase* m_imgBase = nullptr;
 
     float    m_refTime   = 0.f;

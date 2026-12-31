@@ -614,5 +614,25 @@ TEST(UITest, HidDivMouseInOutTest2) {
     });
 }
 
+/// the nodes access their window inside the destructor, so all members of the window must still exist then
+TEST(UITest, WindowMembersOutliveNodes) {
+    class DestructNode : public Div {
+    public:
+        ~DestructNode() override { *m_windowAlive = !m_windowMember.expired(); }
+        std::weak_ptr<int> m_windowMember;
+        bool*              m_windowAlive = nullptr;
+    };
+
+    bool windowAlive = false;
+    appBody([&](const UIApplication& app) {
+        auto& node = app.getMainWindow()->getRootNode()->push<DestructNode>();
+        node.m_windowAlive = &windowAlive;
+        // owned by a member of the window only
+        auto token = std::make_shared<int>(1);
+        node.m_windowMember = token;
+        app.getMainWindow()->setExtGetWinOffs([token] { return glm::vec2{}; });
+    }, [](const UIApplication&) {}, 300, 300);
+    EXPECT_TRUE(windowAlive);
+}
 
 }

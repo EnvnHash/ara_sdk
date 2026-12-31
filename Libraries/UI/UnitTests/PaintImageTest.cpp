@@ -174,6 +174,24 @@ TEST(UITest, PaintImageSubImageTest) {
     }, 300, 300);
 }
 
+/// section with less pixels than the shown size, must be paintable up to its right bottom corner
+TEST(UITest, PaintImageSectionSmallerThanNode) {
+    const TempImageCopy imgFile(filesystem::current_path() / "1024x1024_black.png");
+    appBody([&](const UIApplication &app) {
+        auto& img = addImageBase(app);
+        img.setImg(imgFile.path.string(), 1);
+        img.setSectionPos({50, 50});
+        img.setSectionSize({100, 100});
+        img.setBrush(getStdBrush());
+        iterate(app);
+        simulateMouseClick(app, 220, 220);
+        iterate(app);
+    }, [&](const UIApplication &app) {
+        EXPECT_GT(getPixels(220, 79, 1, 1)[0], 200);
+        EXPECT_EQ(getPixels(80, 220, 1, 1)[0], 0);
+    }, 300, 300);
+}
+
 TEST(UITest, PaintImageUndoRedoSequence) {
     const TempImageCopy imgFile(filesystem::current_path() / "black.png");
     appBody([&](const UIApplication &app) {

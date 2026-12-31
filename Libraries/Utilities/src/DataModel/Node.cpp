@@ -214,7 +214,9 @@ void Node::deserialize(const json& j, const bool skipClassEntries, std::optional
         }
     }
 
-    const auto postLoadCbsArg = postLoadCbs.value_or(&m_postCbList);
+    // only valid during this call, the nodes may be deleted until the next one
+    std::list<std::function<void()>*> postCbList;
+    const auto postLoadCbsArg = postLoadCbs.value_or(&postCbList);
     if (m_postLoadCb.has_value()) {
         postLoadCbsArg->emplace_back(&m_postLoadCb.value());
     }
@@ -235,7 +237,7 @@ void Node::deserialize(const json& j, const bool skipClassEntries, std::optional
         }
 
         if (!postLoadCbs.has_value()) {
-            for (const auto it : m_postCbList) {
+            for (const auto it : postCbList) {
                 (*it)();
             }
         }

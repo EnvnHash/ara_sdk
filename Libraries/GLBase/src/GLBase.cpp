@@ -556,6 +556,15 @@ GLNativeCtxHnd GLBase::getGLCtx() {
     return glCtx;
 }
 
+bool GLBase::hasCurrentCtx() {
+#ifdef ARA_USE_GLFW
+    if (glfwGetCurrentContext()) {
+        return true;
+    }
+#endif
+    return getGLCtx().ctx != nullptr;
+}
+
 void GLBase::switchCtx(GLNativeCtxHnd &ctx) {
 #ifdef _WIN32
     if (!ctx.ctx) {

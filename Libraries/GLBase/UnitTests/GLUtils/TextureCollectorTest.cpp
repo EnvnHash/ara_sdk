@@ -112,6 +112,48 @@ TEST_F(TextureCollectorTest, ClearDeletesTexturesAndCallsRemoveCallbacks) {
     EXPECT_NE(tc.add(pathA), nullptr);
 }
 
+TEST_F(TextureCollectorTest, RemoveCallbackPerOwner) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{16, 16}));
+    GLBase           glbase;
+    TextureCollector tc;
+    tc.init(&glbase);
+    const auto pathA = testData("loadTexTest.png"), pathB = testData("freeimage_test_img.png");
+    tc.add(pathA);
+    tc.add(pathB);
+
+    int first = 0, second = 0, destroyed = 0, moved = 0;
+    TextureRemoveCb cbFirst, cbSecond, cbMoved;
+    cbFirst.set(tc, pathA.string(), [&] { ++first; });
+    cbSecond.set(tc, pathA.string(), [&] { ++second; });
+    {
+        TextureRemoveCb cb;
+        cb.set(tc, pathA.string(), [&] { ++destroyed; });
+    }
+    cbMoved.set(tc, pathA.string(), [&] { moved += 10; });
+    cbMoved.set(tc, pathB.string(), [&] { ++moved; });
+
+    tc.clear();
+    EXPECT_EQ(first, 1);
+    EXPECT_EQ(second, 1);
+    EXPECT_EQ(destroyed, 0);
+    EXPECT_EQ(moved, 1);
+}
+
+TEST_F(TextureCollectorTest, RemoveCallbackOutlivesCollector) {
+    ASSERT_NO_FATAL_FAILURE(createWindow(glm::ivec2{16, 16}));
+    GLBase          glbase;
+    int             called = 0;
+    TextureRemoveCb cb;
+    {
+        TextureCollector tc;
+        tc.init(&glbase);
+        const auto path = testData("loadTexTest.png");
+        tc.add(path);
+        cb.set(tc, path.string(), [&] { ++called; });
+    }
+    EXPECT_EQ(called, 1);
+}
+
 // BUG: checkForExistence() ignores its dataPath argument and checks the modification time of the bare file name
 // (relative to the asset path), so a second addFromMem() with a relative file name throws or reloads
 TEST_F(TextureCollectorTest, DISABLED_AddFromMemCachesRelativeName) {
