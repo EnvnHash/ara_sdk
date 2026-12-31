@@ -35,23 +35,20 @@ void WindowBase::init(const ivec2& pos, const ivec2& size) {
 
 // process opengl callbacks from another thread and delete them afterward if they returned true
 void WindowBase::iterateGlCallbacks() {
-    int i = 0;
-    for (auto objIt = s_openGlCbs.begin(); objIt != s_openGlCbs.end();) {
-        // iterate all cbs of assign to this Object ptr
-        for (auto cbIt = objIt->second.begin(); cbIt != objIt->second.end();) {
-            if (cbIt->second()) {
-                cbIt = objIt->second.erase(cbIt);
-            } else {
-                ++cbIt;
+    // callbacks may add others, which are processed the next time, so don't hold the lock while they are running
+    std::unique_lock l(s_openGlCbsMtx);
+    const auto openGlCbs = std::move(s_openGlCbs);
+    s_openGlCbs.clear();
+    l.unlock();
+
+    for (const auto &[obj, cbs] : openGlCbs) {
+        for (const auto &[name, cb] : cbs) {
+            if (!cb()) {
+                l.lock();
+                s_openGlCbs[obj].try_emplace(name, cb);  // not finished, keep it unless it was replaced in the meantime
+                l.unlock();
             }
         }
-
-        if (objIt->second.empty()) {
-            objIt = s_openGlCbs.erase(objIt);
-        } else {
-            ++objIt;
-        }
-        ++i;
     }
 }
 
@@ -101,51 +98,35 @@ void WindowBase::procChangeWin() {
 }
 
 void WindowBase::addGlCb(void *cbName, const std::string &fName, std::function<bool()> func) {
-    const bool gotLock = s_drawMtx.try_lock();
+    std::unique_lock l(s_openGlCbsMtx);
     if (!s_openGlCbs.contains(cbName)) {
         s_openGlCbs[cbName] = std::unordered_map<std::string, std::function<bool()>>();
     }
     s_openGlCbs[cbName][fName] = std::move(func);
-    if (gotLock) {
-        s_drawMtx.unlock();
-    }
 }
 
 bool WindowBase::hasCb(void *cbName, const std::string &fName) {
-    const bool gotLock = s_drawMtx.try_lock();
-    const bool ret     = (s_openGlCbs.contains(cbName) && s_openGlCbs[cbName].contains(fName));
-    if (gotLock) {
-        s_drawMtx.unlock();
-    }
-    return ret;
+    std::unique_lock l(s_openGlCbsMtx);
+    return s_openGlCbs.contains(cbName) && s_openGlCbs[cbName].contains(fName);
 }
 
 void WindowBase::eraseGlCb(void *cbName, const std::string &fName) {
-    const bool gotLock = s_drawMtx.try_lock();
+    std::unique_lock l(s_openGlCbsMtx);
     if (const auto it = s_openGlCbs.find(cbName); it != s_openGlCbs.end() && s_openGlCbs[cbName].contains(fName)) {
         s_openGlCbs[cbName].erase(fName);
-    }
-    if (gotLock) {
-        s_drawMtx.unlock();
     }
 }
 
 void WindowBase::eraseGlCb(void *cbName) {
-    const bool gotLock = s_drawMtx.try_lock();
+    std::unique_lock l(s_openGlCbsMtx);
     if (const auto it = s_openGlCbs.find(cbName); it != s_openGlCbs.end()) {
         s_openGlCbs.erase(cbName);
-    }
-    if (gotLock) {
-        s_drawMtx.unlock();
     }
 }
 
 void WindowBase::clearGlCbQueue() {
-    const bool gotLock = s_drawMtx.try_lock();
+    std::unique_lock l(s_openGlCbsMtx);
     s_openGlCbs.clear();
-    if (gotLock) {
-        s_drawMtx.unlock();
-    }
 }
 
 }  // namespace ara

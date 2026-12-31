@@ -201,6 +201,7 @@ protected:
     std::mutex                                                                         s_procHidMtx;
     std::mutex                                                                         s_drawMtx;
     std::mutex                                                                         s_changeWinMtx;
+    std::mutex                                                                         s_openGlCbsMtx;
     std::unordered_map<hidEvent, std::function<void()>>                                s_hidEvents;
     std::unordered_map<changeWinEvent, std::function<void()>>                          s_changeWinEvents;
     std::unordered_map<hidEvent, std::vector<std::function<void()>>>                   s_keyEvents;

@@ -219,6 +219,51 @@ TEST_F(WindowBaseTest, IterateGlCallbacksRemovesOnlyFinishedCallbacks) {
     EXPECT_FALSE(w.hasCb(&obj, "repeat"));
 }
 
+TEST_F(WindowBaseTest, GlCallbacksMayAddOthers) {
+    RecordingWindow w;
+    int added = 0, replaced = 0;
+    // added ones run the next time, also if they replace the running one
+    w.addGlCb(&added, "f", [&] {
+        for (int i = 0; i < 100; ++i) {
+            w.addGlCb(&added, "new" + std::to_string(i), [&] { ++added; return true; });
+        }
+        w.addGlCb(&added, "f", [&] { ++replaced; return true; });
+        return true;
+    });
+    w.iterateGlCallbacks();
+    EXPECT_EQ(added, 0);
+    EXPECT_EQ(replaced, 0);
+    w.iterateGlCallbacks();
+    EXPECT_EQ(added, 100);
+    EXPECT_EQ(replaced, 1);
+    EXPECT_FALSE(w.hasCb(&added, "f"));
+}
+
+TEST_F(WindowBaseTest, GlCallbacksFromOtherThreadsAreAllProcessed) {
+    RecordingWindow w;
+    constexpr int nrThreads = 4, nrPerThread = 2000;
+    std::array<int, nrThreads> objs{};
+    int ran = 0;
+    std::atomic<int> running = nrThreads;
+    std::vector<std::thread> threads;
+    for (int t = 0; t < nrThreads; ++t) {
+        threads.emplace_back([&, t] {
+            for (int i = 0; i < nrPerThread; ++i) {
+                w.addGlCb(&objs[t], std::to_string(i), [&ran] { ++ran; return true; });
+            }
+            --running;
+        });
+    }
+    while (running) {
+        w.iterateGlCallbacks();
+    }
+    for (auto& t : threads) {
+        t.join();
+    }
+    w.iterateGlCallbacks();
+    EXPECT_EQ(ran, nrThreads * nrPerThread);
+}
+
 TEST_F(WindowBaseTest, GlCallbackRegistryWorksWhileDrawMutexIsLocked) {
     RecordingWindow w;
     int obj = 0;
