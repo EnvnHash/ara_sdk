@@ -29,6 +29,7 @@ public:
 
     NodeMemberVariableEdit();
     explicit NodeMemberVariableEdit(const EditPar& par);
+    ~NodeMemberVariableEdit() override;
 
     void init() override;
     void createCheckBox(bool val);
@@ -136,7 +137,7 @@ public:
         }, this);
 
         // two-way binding
-        m_node->setOnChangeCb(cbType::postChange, this, [this, &edit, idx](Node*, const std::string& varName) {
+        setNodeChangeCb([this, &edit, idx](Node*, const std::string& varName) {
             if (varName == m_memVarName) {
                 m_blockMemVarSet = true;
 
@@ -232,6 +233,9 @@ public:
     auto getBrowseButt() const { return m_browseButt; }
 
 protected:
+    /// called after a change of the node. Removed again when this edit is deleted
+    void setNodeChangeCb(std::function<void(Node*, const std::string&)> cb);
+
     Label*                  m_label = nullptr;
     Button*                 m_checkBoxButt = nullptr;
     Button*                 m_browseButt = nullptr;
@@ -255,6 +259,7 @@ protected:
     std::string             m_text;
     const memberVar*        m_memVar = nullptr;
     Node*                   m_node = nullptr;
+    std::weak_ptr<bool>     m_nodeCbToken;  // owned by the callback, so it expires if the node is deleted first
     std::string             m_memVarName{};
     bool                    m_blockMemVarSet = false;
     arrange                 m_editAlign{};

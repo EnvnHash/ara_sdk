@@ -236,4 +236,44 @@ TEST(UITest, NodeEditMixedAlignTest) {
     }, 400, 200);
 }
 
+/// the edits of a node are deleted when another node is shown, the first one must not call them anymore
+TEST(UITest, NodeEditSwitchNodes) {
+    TestNode<int32_t> first, second;
+    const auto numCbs = [](Node& n) { return n.changeCb()[Node::cbType::postChange].size(); };
+
+    appBody([&](const UIApplication &app) {
+        const auto numInitial = numCbs(first);
+        auto& ne = addNodeEdit(app, first);
+        const auto numShown = numCbs(first);
+        EXPECT_GT(numShown, numInitial);
+
+        for (int i = 0; i < 3; ++i) {
+            ne.setNode(second);
+            iterate(app);
+            EXPECT_EQ(numCbs(first), numInitial);
+            ne.setNode(first);
+            iterate(app);
+            EXPECT_EQ(numCbs(first), numShown);
+        }
+
+        app.getMainWindow()->onMouseMove(255, 11, 0);
+        app.getMainWindow()->onWheel(1.f);
+        iterate(app);
+        EXPECT_EQ(first.m_testValue, 1);
+
+        ne.reset();
+        EXPECT_EQ(numCbs(first), numInitial);
+    }, [&](const UIApplication &) {}, 400, 200);
+}
+
+TEST(UITest, NodeEditOutlivesTheNode) {
+    appBody([&](const UIApplication &app) {
+        auto node = make_unique<TestNode<int32_t>>();
+        auto& ne = addNodeEdit(app, *node);
+        node.reset();
+        ne.reset();
+        EXPECT_TRUE(ne.getVariableEdits().empty());
+    }, [&](const UIApplication &) {}, 400, 200);
+}
+
 }

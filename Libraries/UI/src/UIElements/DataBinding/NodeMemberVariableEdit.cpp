@@ -37,6 +37,18 @@ NodeMemberVariableEdit::NodeMemberVariableEdit(const EditPar& par) {
     }
 }
 
+NodeMemberVariableEdit::~NodeMemberVariableEdit() {
+    if (!m_nodeCbToken.expired()) {
+        m_node->removeOnChangeCb(cbType::postChange, this);
+    }
+}
+
+void NodeMemberVariableEdit::setNodeChangeCb(std::function<void(Node*, const std::string&)> cb) {
+    const auto token = std::make_shared<bool>(true);
+    m_node->setOnChangeCb(cbType::postChange, this, [cb = std::move(cb), token](Node* n, const string& varName) { cb(n, varName); });
+    m_nodeCbToken = token;
+}
+
 void NodeMemberVariableEdit::init() {
     setHeight(m_lineHeight);
 
@@ -123,7 +135,7 @@ void NodeMemberVariableEdit::createCheckBox(const bool val) {
     });
 
     // two-way binding
-    m_node->setOnChangeCb(cbType::postChange, this, [this](Node*, const string& varName) {
+    setNodeChangeCb([this](Node*, const string& varName) {
         if (varName == m_memVarName) {
             if (const auto actVal = std::any_cast<bool>(m_memVar->get());
                 m_checkBoxButt && m_checkBoxButt->m_prop && (*m_checkBoxButt->m_prop)() != actVal) {
@@ -156,7 +168,7 @@ void NodeMemberVariableEdit::createPathEdit(const std::filesystem::path &val, co
     m_pathLabel->setOpt(Label::single_line | Label::front_ellipsis);
 
     // two way binding
-    m_node->setOnChangeCb(cbType::postChange, this, [this](Node*, const string& varName) {
+    setNodeChangeCb([this](Node*, const string& varName) {
         if (varName == m_memVarName) {
             auto v = std::any_cast<filesystem::path>(m_memVar->get());
             if (const auto actVal = std::any_cast<filesystem::path>(m_memVar->get());
