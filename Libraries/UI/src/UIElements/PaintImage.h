@@ -110,6 +110,10 @@ protected:
     virtual void initFbo();
     void initMaskTex();
     virtual void paint(const glm::vec2& mousePos);
+    /// paints and marks the image as changed, it is saved on mouse up
+    void paintStroke(const glm::vec2& mousePos);
+    /// shows the actual entry of the undo queue and writes it to the image file
+    void restoreBackupCopy();
     void setCircleCursor();
     void resetCursor();
 
@@ -121,6 +125,7 @@ protected:
     float                                           m_scaledBrush{};
     float                                           m_selTolerance=0.8f;
     bool                                            m_locked{};
+    bool                                            m_unsavedStroke{};
     bool                                            m_showMask{};
     Image*                                          m_maskUiImg{};
     mode                                            m_paintMode = mode::add;

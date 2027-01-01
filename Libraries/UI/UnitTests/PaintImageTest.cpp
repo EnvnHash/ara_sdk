@@ -1,6 +1,8 @@
 #include "TestCommon.h"
 #include "UIApplication.h"
 #include "UIElements/PaintImage.h"
+#include <ImageIO/FreeImageHandler.h>
+#include <RwBinFile.h>
 
 using namespace std;
 
@@ -208,13 +210,11 @@ TEST(UITest, PaintImageUndoRedoSequence) {
 
         // paint 1: at (100, 100)
         simulateMouseClick(app, 100, 100);
-        img.saveState();
         iterate(app);
         EXPECT_EQ(img.getBackupCopies().size(), 2);
 
         // paint 2: at (200, 200)
         simulateMouseClick(app, 200, 200);
-        img.saveState();
         iterate(app);
         EXPECT_EQ(img.getBackupCopies().size(), 3);
 
@@ -238,13 +238,11 @@ TEST(UITest, PaintImageUndoRedoSequence) {
 
         // paint 1 (after clear): at (100, 100)
         simulateMouseClick(app, 100, 100);
-        img.saveState();
         iterate(app);
         EXPECT_EQ(img.getBackupCopies().size(), 3);
 
         // paint 2 (after clear): at (200, 200)
         simulateMouseClick(app, 200, 200);
-        img.saveState();
         iterate(app);
         EXPECT_EQ(img.getBackupCopies().size(), 4);
 
@@ -289,7 +287,6 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
 
         // Paint at (150, 150)
         simulateMouseClick(app, 150, 150);
-        img.saveState();
         iterate(app);
         EXPECT_EQ(img.getBackupCopies().size(), 2);
 
@@ -311,6 +308,41 @@ TEST(UITest, PaintImageRedoAndHistoryBranch) {
         EXPECT_EQ(pixels[1], 255);
         EXPECT_EQ(pixels[2], 255);
     }, 300, 300);
+}
+
+/// the image file always contains what is shown: after a single click, undo and redo. A locked image is never saved
+TEST(UITest, PaintImageFileFollowsClickAndUndo) {
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    appBody([&](const UIApplication &app) {
+        auto& img = addImage(app, imgFile, getHardBrush());
+        iterate(app);
+        const auto isPainted = [&] {
+            img.waitForPendingSave();
+            vector<uint8_t> buf;
+            ReadBinFile(buf, imgFile.path);
+            FreeImage::Handle hnd;
+            FreeImage::Load(buf, hnd);
+            const auto dib = FreeImage::ConvertTo32Bits(hnd.bitmap);
+            const auto val = FreeImage_GetScanLine(dib, hnd.height / 2)[hnd.width / 2 * 4];
+            FreeImage::Unload(dib);
+            FreeImage::Unload(hnd.bitmap);
+            return val > 0;
+        };
+
+        img.lock(true);
+        simulateMouseClick(app, 150, 150);
+        EXPECT_EQ(img.getBackupCopies().size(), 1);
+        img.lock(false);
+
+        EXPECT_FALSE(isPainted());
+        simulateMouseClick(app, 150, 150);
+        EXPECT_EQ(img.getBackupCopies().size(), 2);
+        EXPECT_TRUE(isPainted());
+        img.undo();
+        EXPECT_FALSE(isPainted());
+        img.redo();
+        EXPECT_TRUE(isPainted());
+    }, [&](const UIApplication &) {}, 300, 300);
 }
 
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {

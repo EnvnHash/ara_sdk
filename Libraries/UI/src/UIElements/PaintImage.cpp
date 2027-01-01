@@ -259,14 +259,14 @@ void PaintImage::initMaskTex() {
 void PaintImage::mouseDown(hidData& data) {
     Image::mouseDown(data);
     if (m_paintMode != mode::colorPick && m_paintMode != mode::mask) {
-        paint(data.mousePosNodeRel);
+        paintStroke(data.mousePosNodeRel);
     }
 }
 
 void PaintImage::mouseDrag(hidData& data) {
     Image::mouseDrag(data);
     if (m_paintMode != mode::colorPick && m_paintMode != mode::mask && data.mousePressed[mouseButt::left]) {
-        paint(data.mousePosNodeRel);
+        paintStroke(data.mousePosNodeRel);
     }
 }
 
@@ -282,9 +282,15 @@ void PaintImage::mouseUp(hidData& data) {
         auto col = pickColor(data.mousePosNodeRel);
         colorSelect(data.mousePosNodeRel, col, m_selTolerance, m_maskAdd, m_maskSubtract);
         m_drawMasked = true;
-    } else if (data.dragging) {
+    } else if (data.dragging || m_unsavedStroke) {  // a single click paints without dragging
         saveState();
     }
+    m_unsavedStroke = false;
+}
+
+void PaintImage::paintStroke(const vec2& mousePos) {
+    paint(mousePos);
+    m_unsavedStroke = !m_locked;
 }
 
 void PaintImage::mouseIn(hidData& data) {
@@ -420,11 +426,7 @@ void PaintImage::undo() {
 
     --m_backupCopiesIt;  // set back one entry
 
-    m_undoing = true;
-    if (const auto& restorePath = *m_backupCopiesIt; std::filesystem::exists(restorePath)) {
-        restoreFile(restorePath);
-    }
-    m_undoing = false;
+    restoreBackupCopy();
 
     for (auto &it : collectCallbacks(cbType::undo, true)) {
         it(this, "");
@@ -440,11 +442,36 @@ void PaintImage::redo() {
 
     if (m_backupCopiesIt != std::prev(m_backupCopies.end())) {
         ++m_backupCopiesIt;
-        m_undoing = true;
-        if (const auto& restorePath = *m_backupCopiesIt; std::filesystem::exists(restorePath)) {
-            restoreFile(restorePath);
-        }
-        m_undoing = false;
+        restoreBackupCopy();
+    }
+}
+
+void PaintImage::restoreBackupCopy() {
+    const auto& restorePath = *m_backupCopiesIt;
+    if (!std::filesystem::exists(restorePath)) {
+        return;
+    }
+
+    m_undoing = true;
+    restoreFile(restorePath);
+    m_undoing = false;
+
+    if (m_imageFile.empty()) {
+        return;
+    }
+
+    // the image file must contain what is shown. The copy is already encoded, write it to a temp file and rename it,
+    // so that no one ever reads a half written file
+    const auto target = AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile);
+    auto tmp = target;
+    tmp += ".tmp";
+    std::error_code ec;
+    std::filesystem::copy_file(restorePath, tmp, std::filesystem::copy_options::overwrite_existing, ec);
+    if (!ec) {
+        std::filesystem::rename(tmp, target, ec);
+    }
+    if (ec) {
+        LOGE << "PaintImage::restoreBackupCopy Error: could not write " << target << ": " << ec.message();
     }
 }
 
