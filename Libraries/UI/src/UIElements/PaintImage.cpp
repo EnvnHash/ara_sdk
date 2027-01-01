@@ -17,6 +17,12 @@ PaintImage::PaintImage() {
     m_maxUndoBufSize = 40;
 }
 
+PaintImage::~PaintImage() {
+    if (getWindow()) {
+        getWindow()->removeGlobalHidCb(hidEvent::MouseUpLeft, this);
+    }
+}
+
 void PaintImage::init() {
     Image::init();
 
@@ -276,21 +282,34 @@ void PaintImage::mouseWheel(hidData& data) {
 
 void PaintImage::mouseUp(hidData& data) {
     Image::mouseUp(data);
+    finishStroke();
     if (m_paintMode == mode::colorPick) {
         pickColor(data.mousePosNodeRel);
     } else if (m_paintMode == mode::mask) {
         auto col = pickColor(data.mousePosNodeRel);
         colorSelect(data.mousePosNodeRel, col, m_selTolerance, m_maskAdd, m_maskSubtract);
         m_drawMasked = true;
-    } else if (data.dragging || m_unsavedStroke) {  // a single click paints without dragging
-        saveState();
     }
-    m_unsavedStroke = false;
 }
 
 void PaintImage::paintStroke(const vec2& mousePos) {
     paint(mousePos);
-    m_unsavedStroke = !m_locked;
+    if (m_locked || m_unsavedStroke) {
+        return;
+    }
+
+    m_unsavedStroke = true;
+    if (getWindow()) {
+        // mouseUp() is only called if the button is released above this node, but the stroke may end anywhere
+        getWindow()->addGlobalHidCb(hidEvent::MouseUpLeft, this, [this](hidData&) { finishStroke(); });
+    }
+}
+
+void PaintImage::finishStroke() {
+    if (m_unsavedStroke) {
+        m_unsavedStroke = false;
+        saveState();
+    }
 }
 
 void PaintImage::mouseIn(hidData& data) {

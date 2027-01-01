@@ -35,6 +35,9 @@ void Resizable::init() {
     });
 
     getWindow()->addGlobalHidCb(hidEvent::MouseUpLeft, this, [this](const hidData& data) {
+        if (!m_dragging) {
+            return;     // called for every release in the window, leave the cursor to the node which uses it
+        }
 #ifdef ARA_USE_GLFW
         getSharedRes()->winHandle->setMouseCursor(WinMouseIcon::arrow);
 #endif

@@ -345,6 +345,58 @@ TEST(UITest, PaintImageFileFollowsClickAndUndo) {
     }, [&](const UIApplication &) {}, 300, 300);
 }
 
+/// one undo snapshot per stroke, written when the mouse button is released and never while painting
+TEST(UITest, PaintImageSavesOnlyWhenTheStrokeEnds) {
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    appBody([&](const UIApplication &app) {
+        auto& img = addImage(app, imgFile, getHardBrush());     // covers 50 - 250
+        auto& other = app.getMainWindow()->getRootNode()->push<Div>();
+        other.setSize(40, 40);
+        other.setBackgroundColor(1.f, 0.f, 0.f, 1.f);
+        iterate(app);
+        const auto win = app.getMainWindow();
+        const auto move = [&](const float x, const float y) {
+            win->onMouseMove(x, y, 0);
+            iterate(app);
+        };
+        const auto fileTime = [&] {
+            img.waitForPendingSave();
+            return filesystem::last_write_time(imgFile.path);
+        };
+
+        move(100.f, 150.f);
+        const auto before = fileTime();
+        win->onMouseDownLeft(100.f, 150.f, false, false, false);
+        for (float x = 100.f; x <= 200.f; x += 10.f) {
+            move(x, 150.f);
+            EXPECT_EQ(img.getBackupCopies().size(), 1);
+            EXPECT_EQ(fileTime(), before);
+        }
+        win->onMouseUpLeft();
+        EXPECT_EQ(img.getBackupCopies().size(), 2);
+        EXPECT_NE(fileTime(), before);
+
+        // dragging something else and releasing it above the image
+        move(10.f, 10.f);
+        win->onMouseDownLeft(10.f, 10.f, false, false, false);
+        move(50.f, 50.f);
+        move(150.f, 150.f);
+        win->onMouseUpLeft();
+        EXPECT_EQ(img.getBackupCopies().size(), 2);
+
+        // the stroke ends outside the image
+        move(100.f, 100.f);
+        win->onMouseDownLeft(100.f, 100.f, false, false, false);
+        move(70.f, 100.f);
+        move(20.f, 100.f);
+        EXPECT_EQ(img.getBackupCopies().size(), 2);
+        win->onMouseUpLeft();
+        EXPECT_EQ(img.getBackupCopies().size(), 3);
+        win->onMouseUpLeft();
+        EXPECT_EQ(img.getBackupCopies().size(), 3);
+    }, [&](const UIApplication &) {}, 300, 300);
+}
+
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
     const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {

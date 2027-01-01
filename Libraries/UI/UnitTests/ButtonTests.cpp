@@ -6,6 +6,7 @@
 
 #include "UIApplication.h"
 #include <UIElements/Button/Button.h>
+#include <UIElements/Button/ImageButton.h>
 
 using namespace std;
 using namespace glm;
@@ -102,6 +103,28 @@ TEST(UITest, ButtonPropertyOnChangedTest) {
                                   app.getWinBase()->getHeight(), 1);
         ASSERT_TRUE(prop());
     }, 800, 400);
+}
+
+/// the background of the selected state is created hidden and gets visible by the click. The mouse may move again before
+/// the next frame is drawn, which is when this image is initialized
+TEST(UITest, ImageButtonMouseMoveDirectlyAfterToggle) {
+    appBody([&](const UIApplication& app) {
+        auto& button = app.getMainWindow()->getRootNode()->push<ImageButton>();
+        button.setSize(100, 100);
+        button.setIsToggle(true);
+        iterate(app);
+
+        const auto win = app.getMainWindow();
+        for (const auto selected : { true, false }) {
+            win->onMouseMove(50.f, 50.f, 0);
+            win->onMouseDownLeft(50.f, 50.f, false, false, false);
+            win->onMouseUpLeft();
+            EXPECT_EQ(button.isSelected(), selected);
+            win->onMouseMove(51.f, 50.f, 0);
+            win->onMouseMove(250.f, 250.f, 0);
+            iterate(app);
+        }
+    }, [&](const UIApplication&) {}, 300, 300);
 }
 
 }

@@ -124,7 +124,8 @@ void UINodeHID::procMouseHover(hidData& data, const bool switchBackStyle, const 
             it();
         }
 
-        if (!switchBackStyle || !m_setStyleFunc[state::highlighted].empty()) {
+        // a node which was hidden since its creation gets its shared resources with the next frame (see UINode::checkInit())
+        if (m_sharedRes && (!switchBackStyle || !m_setStyleFunc[state::highlighted].empty())) {
             m_sharedRes->requestRedraw = true;
         }
     }

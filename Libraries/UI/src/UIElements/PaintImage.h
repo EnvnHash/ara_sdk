@@ -28,6 +28,7 @@ public:
     };
 
     PaintImage();
+    ~PaintImage() override;
 
     void init() override;
     virtual void initPaintShader();
@@ -110,8 +111,10 @@ protected:
     virtual void initFbo();
     void initMaskTex();
     virtual void paint(const glm::vec2& mousePos);
-    /// paints and marks the image as changed, it is saved on mouse up
+    /// paints and marks the image as changed. Nothing is stored before the stroke is finished
     void paintStroke(const glm::vec2& mousePos);
+    /// called when the mouse button is released: saves the image once if it was painted on
+    void finishStroke();
     /// shows the actual entry of the undo queue and writes it to the image file
     void restoreBackupCopy();
     void setCircleCursor();
