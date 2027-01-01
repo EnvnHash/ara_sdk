@@ -32,102 +32,86 @@ public:
 
     // direct HID input (non-sync)
     virtual void osKeyDown(int keyNum, bool shiftPressed, bool ctrlPressed, bool altPressed) {
-        std::unique_lock lock(s_procHidMtx);
-        s_keyEvents[hidEvent::KeyDown].emplace_back([this, keyNum, shiftPressed, ctrlPressed, altPressed]() {
+        addHidEvent(hidEvent::KeyDown, [this, keyNum, shiftPressed, ctrlPressed, altPressed]() {
             onKeyDown(keyNum, shiftPressed, ctrlPressed, altPressed);
         });
     }
 
     virtual void osKeyUp(int keyNum, bool shiftPressed, bool ctrlPressed, bool altPressed) {
-        std::unique_lock lock(s_procHidMtx);
-        s_keyEvents[hidEvent::KeyUp].emplace_back([this, keyNum, shiftPressed, ctrlPressed, altPressed]() {
+        addHidEvent(hidEvent::KeyUp, [this, keyNum, shiftPressed, ctrlPressed, altPressed]() {
             onKeyUp(keyNum, shiftPressed, ctrlPressed, altPressed);
         });
     }
 
     virtual void osChar(unsigned int codepoint) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::onChar] = [this, codepoint]() { onChar(codepoint); };
+        addHidEvent(hidEvent::onChar, [this, codepoint]() { onChar(codepoint); });
     }
 
     virtual void osMouseDownLeft(float xPos, float yPos, bool shiftPressed, bool ctrlPressed, bool altPressed) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseDownLeft] = [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
+        addHidEvent(hidEvent::MouseDownLeft, [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
             onMouseDownLeft(xPos, yPos, shiftPressed, ctrlPressed, altPressed);
-        };
+        });
     }
 
     virtual void osMouseDownLeftNoDrag(float xPos, float yPos) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseDownLeftNoDrag] = [this, xPos, yPos] { onMouseDownLeftNoDrag(xPos, yPos); };
+        addHidEvent(hidEvent::MouseDownLeftNoDrag, [this, xPos, yPos] { onMouseDownLeftNoDrag(xPos, yPos); });
     }
 
     virtual void osMouseUpLeft() {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseUpLeft] = [this] { onMouseUpLeft(); };
+        addHidEvent(hidEvent::MouseUpLeft, [this] { onMouseUpLeft(); });
     }
 
     virtual void osMouseDownMiddle(float xPos, float yPos, bool shiftPressed, bool ctrlPressed, bool altPressed) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseDownMiddle] = [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
+        addHidEvent(hidEvent::MouseDownMiddle, [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
             onMouseDownMiddle(xPos, yPos, shiftPressed, ctrlPressed, altPressed);
-        };
+        });
     }
 
     virtual void osMouseUpMiddle() {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseUpMiddle] = [this] { onMouseUpMiddle(); };
+        addHidEvent(hidEvent::MouseUpMiddle, [this] { onMouseUpMiddle(); });
     }
 
     virtual void osMouseDownRight(float xPos, float yPos, bool shiftPressed, bool ctrlPressed, bool altPressed) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseDownRight] = [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
+        addHidEvent(hidEvent::MouseDownRight, [this, xPos, yPos, shiftPressed, ctrlPressed, altPressed] {
             onMouseDownRight(xPos, yPos, shiftPressed, ctrlPressed, altPressed);
-        };
+        });
     }
 
     virtual void osMouseUpRight() {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseUpRight] = [this] { onMouseUpRight(); };
+        addHidEvent(hidEvent::MouseUpRight, [this] { onMouseUpRight(); });
     }
 
     virtual void osMouseMove(float xPos, float yPos, ushort mode) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseMove] = [this, xPos, yPos, mode] { onMouseMove(xPos, yPos, mode); };
+        addHidEvent(hidEvent::MouseMove, [this, xPos, yPos, mode] { onMouseMove(xPos, yPos, mode); });
     }
 
     virtual void osWheel(float deg) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::MouseWheel] = [this, deg] { onWheel(deg); };
+        addHidEvent(hidEvent::MouseWheel, [this, deg] { onWheel(deg); });
     }
 
     virtual void osScale(float fact, float focusX, float focusY) {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::ScaleGest] = [this, fact, focusX, focusY]() {
+        addHidEvent(hidEvent::ScaleGest, [this, fact, focusX, focusY]() {
             onScale(fact, focusX, focusY);
-        };
+        });
     }
 
     virtual void osScaleEnd() {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::ScaleEnd] = [this] {
+        addHidEvent(hidEvent::ScaleEnd, [this] {
             onScaleEnd();
-        };
+        });
     }
 
     virtual void osScaleBegin() {
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::ScaleBegin] = [this] {
+        addHidEvent(hidEvent::ScaleBegin, [this] {
             onScaleBegin();
-        };
+        });
     }
 
     virtual void osSetViewport(int x, int y, int width, int height) {
         if (!width || !height) {
             return;
         }
-        std::unique_lock lock(s_procHidMtx);
-        s_hidEvents[hidEvent::SetViewport] = [this, x, y, width, height] { onSetViewport(x, y, width, height); };
+        addHidEvent(hidEvent::SetViewport, [this, x, y, width, height] { onSetViewport(x, y, width, height); });
     }
 
     virtual void osMinimize(std::function<void()> f) {
@@ -180,7 +164,10 @@ public:
     virtual void eraseGlCb(void *cbName, const std::string &fName);
     virtual void eraseGlCb(void *cbName);
     virtual void clearGlCbQueue();
-    void clearHidEvents() { s_hidEvents.clear(); }
+    void clearHidEvents() {
+        std::unique_lock lock(s_procHidMtx);
+        s_hidEvents.clear();
+    }
 
     virtual void removeGLResources() {}
 
@@ -192,6 +179,11 @@ public:
     ShaderCollector   s_shCol;
 
 protected:
+    /// Queues an event for procHid(). Events are processed in the order they arrived, otherwise a mouse up could be processed
+    /// before the mouse down it belongs to, if several events arrive while the draw loop is busy. Of several directly
+    /// successive events of a continuous type (e.g. mouse moves) only the latest one is kept
+    void addHidEvent(hidEvent type, std::function<void()> func);
+
     glm::vec4  s_viewPort{0.f};  /// in hw pixels
     glm::ivec2 s_mousePos{0};
     glm::ivec2 s_mouse_down_right_init_pos{0};
@@ -202,9 +194,8 @@ protected:
     std::mutex                                                                         s_drawMtx;
     std::mutex                                                                         s_changeWinMtx;
     std::mutex                                                                         s_openGlCbsMtx;
-    std::unordered_map<hidEvent, std::function<void()>>                                s_hidEvents;
+    std::vector<std::pair<hidEvent, std::function<void()>>>                            s_hidEvents;
     std::unordered_map<changeWinEvent, std::function<void()>>                          s_changeWinEvents;
-    std::unordered_map<hidEvent, std::vector<std::function<void()>>>                   s_keyEvents;
     std::unordered_map<void *, std::unordered_map<std::string, std::function<bool()>>> s_openGlCbs;
 
     glm::vec4            s_windowViewport{0.f};  /// in virtual pixels

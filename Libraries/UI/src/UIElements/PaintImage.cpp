@@ -6,12 +6,136 @@
 #include <GLBase.h>
 #include "UIWindow.h"
 
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <utility>
+
 using namespace glm;
 using namespace std;
 
 namespace ara {
 
-PaintImage::PaintImage() {
+/// Writes the undo copies and the image file on a worker thread. Encoding a large png takes about a second, so several quick
+/// changes must neither wait for each other nor write the image file, which may be watched and reloaded, each time
+struct PaintImage::Saver {
+    using Bitmap = std::shared_ptr<FIBITMAP>;
+    using Path = std::filesystem::path;
+
+    Saver() : m_thread([this] { run(); }) {}
+
+    ~Saver() {
+        {
+            unique_lock l(m_mtx);
+            m_stop = true;  // writes what is left first
+        }
+        m_wake.notify_all();
+        m_thread.join();
+    }
+
+    void addUndoCopy(Bitmap bitmap, const Path& path) {
+        unique_lock l(m_mtx);
+        m_done.wait(l, [this] { return m_undoCopies.size() < m_maxQueued; });     // limits the memory usage
+        m_undoCopies.emplace_back(std::move(bitmap), path);
+        m_wake.notify_all();
+    }
+
+    /// replaces a not yet written older content
+    void setImageFile(Bitmap bitmap, const Path& path) {
+        unique_lock l(m_mtx);
+        if (m_image.first && m_image.second != path) {
+            l.unlock();
+            flush();
+            l.lock();
+        }
+        m_image = { std::move(bitmap), path };
+        m_due = chrono::steady_clock::now() + m_delay;
+        m_wake.notify_all();
+    }
+
+    /// the image file isn't written as long as this is set
+    void setPainting(const bool val) {
+        unique_lock l(m_mtx);
+        m_painting = val;
+        m_due = chrono::steady_clock::now() + m_delay;
+        m_wake.notify_all();
+    }
+
+    void removeUndoCopy(const Path& path) {
+        unique_lock l(m_mtx);
+        std::erase_if(m_undoCopies, [&](const auto& it) { return it.second == path; });
+        m_done.wait(l, [&] { return m_writing != path; });
+        error_code ec;
+        filesystem::remove(path, ec);
+    }
+
+    void waitForUndoCopies() {
+        unique_lock l(m_mtx);
+        m_done.wait(l, [this] { return m_undoCopies.empty() && !m_writingUndoCopy; });
+    }
+
+    void flush() {
+        unique_lock l(m_mtx);
+        ++m_flushing;
+        m_wake.notify_all();
+        m_done.wait(l, [this] { return m_undoCopies.empty() && !m_image.first && m_writing.empty(); });
+        --m_flushing;
+    }
+
+private:
+    using Job = std::pair<Bitmap, Path>;
+
+    void run() {
+        unique_lock l(m_mtx);
+        while (true) {
+            if (!m_undoCopies.empty()) {
+                auto job = std::move(m_undoCopies.front());
+                m_undoCopies.pop_front();
+                write(l, std::move(job), true);
+            } else if (m_image.first && (m_stop || m_flushing || (!m_painting && chrono::steady_clock::now() >= m_due))) {
+                write(l, std::exchange(m_image, {}), false);
+            } else if (m_stop) {
+                return;
+            } else if (m_image.first && !m_painting) {
+                m_wake.wait_until(l, m_due);
+            } else {
+                m_wake.wait(l);
+            }
+        }
+    }
+
+    void write(std::unique_lock<std::mutex>& l, Job job, const bool isUndoCopy) {
+        m_writing = job.second;
+        m_writingUndoCopy = isUndoCopy;
+        l.unlock();
+        FBO::saveBitmap(job.first, job.second, isUndoCopy);
+        job.first.reset();
+        l.lock();
+        m_writing.clear();
+        m_writingUndoCopy = false;
+        m_done.notify_all();
+    }
+
+    static constexpr auto       m_delay = 1s;
+    static constexpr size_t     m_maxQueued = 16;
+
+    std::mutex                          m_mtx;
+    condition_variable                  m_wake;
+    condition_variable                  m_done;
+    deque<Job>                          m_undoCopies;
+    Job                                 m_image;
+    chrono::steady_clock::time_point    m_due;
+    Path                                m_writing;
+    bool                                m_writingUndoCopy = false;
+    bool                                m_painting = false;
+    bool                                m_stop = false;
+    int                                 m_flushing = 0;
+    thread                              m_thread;       // last, uses the other members
+};
+
+PaintImage::PaintImage() : m_saver(std::make_unique<Saver>()) {
     setTypeName<PaintImage>();
     setName(getTypeName<PaintImage>());
     m_maxUndoBufSize = 40;
@@ -299,6 +423,7 @@ void PaintImage::paintStroke(const vec2& mousePos) {
     }
 
     m_unsavedStroke = true;
+    m_saver->setPainting(true);
     if (getWindow()) {
         // mouseUp() is only called if the button is released above this node, but the stroke may end anywhere
         getWindow()->addGlobalHidCb(hidEvent::MouseUpLeft, this, [this](hidData&) { finishStroke(); });
@@ -308,6 +433,7 @@ void PaintImage::paintStroke(const vec2& mousePos) {
 void PaintImage::finishStroke() {
     if (m_unsavedStroke) {
         m_unsavedStroke = false;
+        m_saver->setPainting(false);
         saveState();
     }
 }
@@ -397,47 +523,48 @@ void PaintImage::saveState() {
         return;
     }
 
-    // the previous save may still be writing files we are about to touch
-    waitForPendingSave();
-
     const auto p = AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile);
     const auto ext = p.extension().empty() ? ".png" : p.extension().string();
-    std::error_code ec;
 
     // if there were new changes after one or several undos
     // remove all entries which lie in the future after the actual entry
     if (!m_backupCopies.empty() && m_backupCopiesIt != m_backupCopies.end() - 1) {
         for (auto it = std::next(m_backupCopiesIt, 1); it != m_backupCopies.end(); ++it) {
-            std::filesystem::remove(*it, ec);
+            m_saver->removeUndoCopy(*it);
         }
         m_backupCopies.erase(std::next(m_backupCopiesIt, 1), m_backupCopies.end());
     }
 
     // if the undo queue is filled, delete the first element
     if (m_backupCopies.size() + 1 >= m_maxUndoBufSize) {
-        std::filesystem::remove(m_backupCopies.front(), ec);
+        m_saver->removeUndoCopy(m_backupCopies.front());
         m_backupCopies.erase(m_backupCopies.begin());
     }
 
     const std::string uuidCurrent = generateUUID();
     const auto currentBackupPath = AssetLoader::getAssetPath() / m_backupPath / (uuidCurrent + ext);
 
-    // Encoding a large image takes up to seconds, so do it on a worker thread instead of blocking the UI.
-    // Encode only once into the undo buffer, then copy the result to the image file.
-    m_saveFuture = m_fbo->saveToFileAsync(currentBackupPath, 0, GL_RGBA8, p);
+    // only reading back the pixels needs the GL context, encoding and writing is done on a worker thread
+    const auto bitmap = m_fbo->downloadBitmap(0, GL_RGBA8);
+    m_saver->addUndoCopy(bitmap, currentBackupPath);
+    queueImageFile(bitmap);
 
     m_backupCopies.emplace_back(currentBackupPath);
     m_backupCopiesIt = m_backupCopies.end() - 1; // set the undoBufPtr to the new entry
 }
 
-void PaintImage::waitForPendingSave() {
-    if (m_saveFuture.valid()) {
-        m_saveFuture.get();
+void PaintImage::queueImageFile(const std::shared_ptr<FIBITMAP>& bitmap) {
+    if (bitmap && !m_imageFile.empty()) {
+        m_saver->setImageFile(bitmap, AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile));
     }
 }
 
+void PaintImage::waitForPendingSave() {
+    m_saver->flush();
+}
+
 void PaintImage::undo() {
-    waitForPendingSave();
+    m_saver->waitForUndoCopies();
 
     if (m_backupCopies.empty() || m_backupCopiesIt == m_backupCopies.begin()) {
         return;
@@ -453,7 +580,7 @@ void PaintImage::undo() {
 }
 
 void PaintImage::redo() {
-    waitForPendingSave();
+    m_saver->waitForUndoCopies();
 
     if (m_backupCopies.empty()) {
         return;
@@ -475,22 +602,8 @@ void PaintImage::restoreBackupCopy() {
     restoreFile(restorePath);
     m_undoing = false;
 
-    if (m_imageFile.empty()) {
-        return;
-    }
-
-    // the image file must contain what is shown. The copy is already encoded, write it to a temp file and rename it,
-    // so that no one ever reads a half written file
-    const auto target = AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile);
-    auto tmp = target;
-    tmp += ".tmp";
-    std::error_code ec;
-    std::filesystem::copy_file(restorePath, tmp, std::filesystem::copy_options::overwrite_existing, ec);
-    if (!ec) {
-        std::filesystem::rename(tmp, target, ec);
-    }
-    if (ec) {
-        LOGE << "PaintImage::restoreBackupCopy Error: could not write " << target << ": " << ec.message();
+    if (m_fbo) {
+        queueImageFile(m_fbo->downloadBitmap(0, GL_RGBA8));     // the image file must contain what is shown
     }
 }
 
@@ -505,12 +618,20 @@ void PaintImage::clear() {
 }
 
 void PaintImage::restoreFile(const std::filesystem::path &filename) {
-    waitForPendingSave(); // the file to restore may still be in the process of being written
+    // the file to restore may not be written yet
+    if (!m_imageFile.empty() && filename == AssetLoader::getAssetPath() / std::filesystem::path(m_imageFile)) {
+        waitForPendingSave();
+    } else {
+        m_saver->waitForUndoCopies();
+    }
     const auto tf = m_imageFile;
     setImg(filename.string());
     loadImg(true);
     m_imageFile = tf;
     initFbo();
+    if (getRoot()) {
+        getRoot()->reqTreeChanged();    // the draw list still contains the old texture
+    }
     if (getSharedRes()) {
         getSharedRes()->reqRedraw();
     }

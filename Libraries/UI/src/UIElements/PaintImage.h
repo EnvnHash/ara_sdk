@@ -3,7 +3,7 @@
 #include "UIElements/Image.h"
 #include <Utils/FBO.h>
 #include <Utils/UniformBlock.h>
-#include <future>
+#include <memory>
 
 namespace ara {
 
@@ -80,10 +80,15 @@ public:
     [[nodiscard]] const std::vector<std::filesystem::path>& getBackupCopies() const { return m_backupCopies; }
     void restoreFile(const std::filesystem::path &filename);
 
-    /// saveState() encodes and writes the image files on a worker thread. Blocks until that is finished.
+    /// saveState() only queues the files, they are written on a worker thread: the undo copies at once, the image file after
+    /// there was no further change for a moment. This writes everything now and blocks until it is finished.
     void waitForPendingSave();
 
 protected:
+    struct Saver;   // a struct, otherwise UINodeFactory would register it
+
+    /// writes the actual content to the image file, see waitForPendingSave()
+    void queueImageFile(const std::shared_ptr<FIBITMAP>& bitmap);
     static float color_distance(glm::u8vec4 c1, glm::u8vec4 c2) noexcept;
     static uint8_t evaluate_pixel(glm::u8vec4 target, glm::u8vec4 current, const WandOptions& opts) noexcept;
 
@@ -147,7 +152,7 @@ protected:
 #endif
 
     // declared last so it is destroyed (and thereby joined) first
-    std::future<bool>                               m_saveFuture;
+    std::unique_ptr<Saver>                          m_saver;
 };
 
 } // namespace ara

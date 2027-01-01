@@ -397,6 +397,67 @@ TEST(UITest, PaintImageSavesOnlyWhenTheStrokeEnds) {
     }, [&](const UIApplication &) {}, 300, 300);
 }
 
+/// quick clicks are stored as single undo steps, but the image file, which may be watched, is only written once afterwards
+TEST(UITest, PaintImageWritesTheFileOnceAfterSeveralClicks) {
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    PaintImage* node{};
+    appBody([&](const UIApplication &app) {
+        node = &addImage(app, imgFile, getHardBrush());     // covers 50 - 250
+    }, [&](const UIApplication &app) {
+        auto& img = *node;
+        img.waitForPendingSave();
+        const auto before = filesystem::last_write_time(imgFile.path);
+        const auto isPainted = [&](const float x) { return getPixels(static_cast<int>(x), 150, 1, 1)[0] > 0; };
+        constexpr array xPos{ 80.f, 110.f, 140.f, 170.f, 200.f, 230.f };
+        for (const auto x : xPos) {
+            simulateMouseClick(app, x, 150);
+            EXPECT_EQ(filesystem::last_write_time(imgFile.path), before);
+        }
+        EXPECT_EQ(img.getBackupCopies().size(), 1 + xPos.size());
+
+        // it is written without any further action
+        auto after = before;
+        for (int i = 0; i < 500 && after == before; ++i) {
+            this_thread::sleep_for(10ms);
+            after = filesystem::last_write_time(imgFile.path);
+        }
+        EXPECT_NE(after, before);
+        img.waitForPendingSave();
+        EXPECT_EQ(filesystem::last_write_time(imgFile.path), after);
+
+        // each click is an own step, also if the undo copies aren't written yet
+        const auto draw = [&] {
+            for (int i = 0; i < 3; ++i) {
+                iterate(app);
+            }
+        };
+        simulateMouseClick(app, 150, 80);
+        img.undo();
+        for (size_t i = xPos.size(); i > 0; --i) {
+            draw();
+            EXPECT_TRUE(isPainted(xPos[i - 1]));
+            img.undo();
+            draw();
+            EXPECT_FALSE(isPainted(xPos[i - 1]));
+        }
+    }, 300, 300);
+}
+
+/// a change which isn't written yet must not get lost when the image is deleted, e.g. by closing the application
+TEST(UITest, PaintImageIsSavedWhenDeleted) {
+    const TempImageCopy imgFile(filesystem::current_path() / "black.png");
+    appBody([&](const UIApplication &app) {
+        auto& img = addImage(app, imgFile, getHardBrush());
+        iterate(app);
+        img.waitForPendingSave();
+        const auto before = filesystem::last_write_time(imgFile.path);
+        simulateMouseClick(app, 150, 150);
+        EXPECT_EQ(filesystem::last_write_time(imgFile.path), before);
+        app.getMainWindow()->getRootNode()->remove(&img);
+        EXPECT_NE(filesystem::last_write_time(imgFile.path), before);
+    }, [&](const UIApplication &) {}, 300, 300);
+}
+
 TEST(UITest, PaintImageDoesNotPaintOutsideMask) {
     const TempImageCopy imgFile(filesystem::current_path() / "white.png");
     appBody([&](const UIApplication &app) {

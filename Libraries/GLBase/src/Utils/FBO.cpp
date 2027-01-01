@@ -1068,6 +1068,36 @@ std::future<bool> FBO::saveToFileAsync(const filesystem::path &filename, const s
 #endif
 }
 
+std::shared_ptr<FIBITMAP> FBO::downloadBitmap(const size_t attachNr, const GLenum intFormat) {
+#ifdef ARA_USE_FREEIMAGE
+    if (const auto bitmap = downloadToBitmap(attachNr, intFormat)) {
+        return { bitmap, [](FIBITMAP* b) { FreeImage_Unload(b); } };
+    }
+#endif
+    return nullptr;
+}
+
+bool FBO::saveBitmap(const std::shared_ptr<FIBITMAP>& bitmap, const filesystem::path &filename, const bool fast) {
+#ifdef ARA_USE_FREEIMAGE
+    if (!bitmap) {
+        return false;
+    }
+    auto [format, flags] = getFreeImageFormat(filename);
+    if (fast && format == FIF_PNG) {
+        flags = PNG_Z_BEST_SPEED;
+    }
+    auto tmp = filename;
+    tmp += ".tmp";
+    if (!FreeImage_Save(format, bitmap.get(), tmp.string().c_str(), flags)) {
+        LOGE << "FBO::saveBitmap Error: FreeImage_Save failed for " << filename;
+        return false;
+    }
+    return renameTmp(tmp, filename);
+#else
+    return false;
+#endif
+}
+
 FIBITMAP* FBO::downloadToBitmap(const size_t attachNr, const GLenum intFormat) {
 #ifdef ARA_USE_FREEIMAGE
     if (!m_inited || static_cast<int>(attachNr) >= m_nrAttachments) {

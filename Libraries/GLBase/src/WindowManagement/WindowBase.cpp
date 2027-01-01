@@ -56,31 +56,26 @@ void WindowBase::iterateGlCallbacks() {
 // this function passes down HID events to the UINodes and by this assure that all UINode HID functions are called
 // within the GL-context of their parent window
 void WindowBase::procHid() {
-    if (s_hidEvents.empty() && s_keyEvents.empty()) {
-        return;
-    }
-
+    // process a copy, so the thread collecting the events is never blocked by a slow event handler
     unique_lock lock(s_procHidMtx);
-
-    // key events have to be treated differently. mouse events can always be overwritten with the latest event, but
-    // there may be multiple different key events so closely after each other that they could get lost
-    for (auto &val: s_keyEvents | views::values) {
-        if (!val.empty()) {
-            for (auto &kit : val) {
-                kit();
-            }
-        }
-        val.clear();
-    }
-
-    for (auto &evt : s_hidEvents | views::values) {
-        if (evt) {
-            evt();
-            evt = nullptr;
-        }
-    }
-
+    const auto events = std::move(s_hidEvents);
     s_hidEvents.clear();
+    lock.unlock();
+
+    for (const auto &func : events | views::values) {
+        func();
+    }
+}
+
+void WindowBase::addHidEvent(const hidEvent type, std::function<void()> func) {
+    const auto keepLatestOnly = type == hidEvent::MouseMove || type == hidEvent::MouseWheel || type == hidEvent::onChar
+                                || type == hidEvent::ScaleGest || type == hidEvent::SetViewport;
+    unique_lock lock(s_procHidMtx);
+    if (keepLatestOnly && !s_hidEvents.empty() && s_hidEvents.back().first == type) {
+        s_hidEvents.back().second = std::move(func);
+    } else {
+        s_hidEvents.emplace_back(type, std::move(func));
+    }
 }
 
 void WindowBase::procChangeWin() {

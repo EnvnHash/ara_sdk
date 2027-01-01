@@ -83,8 +83,7 @@ TEST_F(WindowBaseTest, KeyEventsAreAllKeptInOrder) {
     EXPECT_TRUE(w.calls.empty());
 }
 
-// BUG: s_keyEvents is an unordered_map, so KeyUp may be dispatched before KeyDown (contrary to the hidEvent order comment)
-TEST_F(WindowBaseTest, DISABLED_KeyDownIsDispatchedBeforeKeyUp) {
+TEST_F(WindowBaseTest, KeyDownIsDispatchedBeforeKeyUp) {
     RecordingWindow w;
     w.osKeyDown(1, false, false, false);
     w.osKeyUp(1, false, false, false);
@@ -122,13 +121,43 @@ TEST_F(WindowBaseTest, EveryHidEventTypeIsDispatched) {
                                                           "upRight", "viewport 1 2 3 4"}));
 }
 
-// BUG: s_hidEvents is an unordered_map, so a click within one frame is dispatched as MouseUp before MouseDown
-TEST_F(WindowBaseTest, DISABLED_ClickWithinOneFrameIsDeliveredDownBeforeUp) {
+TEST_F(WindowBaseTest, ClickWithinOneFrameIsDeliveredDownBeforeUp) {
     RecordingWindow w;
     w.osMouseDownLeft(1.f, 2.f, false, false, false);
     w.osMouseUpLeft();
     w.procHid();
     EXPECT_EQ(w.calls, (std::vector<std::string>{"downLeft 1 2 0 0 0", "upLeft"}));
+}
+
+/// the draw loop was busy during several clicks
+TEST_F(WindowBaseTest, SeveralClicksWithinOneFrameKeepTheirOrder) {
+    RecordingWindow w;
+    w.osMouseUpLeft();
+    w.osMouseDownLeft(1.f, 2.f, false, false, false);
+    w.osMouseMove(3.f, 4.f, 0);
+    w.osMouseMove(5.f, 6.f, 0);
+    w.osMouseUpLeft();
+    w.osMouseMove(7.f, 8.f, 0);
+    w.osMouseDownLeft(7.f, 8.f, false, false, false);
+    w.osMouseUpLeft();
+    w.procHid();
+    EXPECT_EQ(w.calls, (std::vector<std::string>{"upLeft", "downLeft 1 2 0 0 0", "move 5 6 0", "upLeft", "move 7 8 0",
+                                                 "downLeft 7 8 0 0 0", "upLeft"}));
+}
+
+/// events may arrive while others are processed
+TEST_F(WindowBaseTest, EventsCanBeAddedWhileProcessing) {
+    struct AddingWindow : RecordingWindow {
+        void onMouseUpLeft() override {
+            RecordingWindow::onMouseUpLeft();
+            std::thread([this] { osWheel(1.f); }).join();
+        }
+    } w;
+    w.osMouseUpLeft();
+    w.procHid();
+    EXPECT_EQ(w.calls, (std::vector<std::string>{"upLeft"}));
+    w.procHid();
+    EXPECT_EQ(w.calls, (std::vector<std::string>{"upLeft", "wheel 1"}));
 }
 
 TEST_F(WindowBaseTest, ZeroSizedViewportIsIgnored) {

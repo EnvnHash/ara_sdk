@@ -58,6 +58,12 @@ public:
     /// is called on the worker thread once all files are written. Destroying the returned future blocks until done.
     std::future<bool> saveToFileAsync(const std::filesystem::path &filename, size_t attachNr, GLenum intFormat,
                                       const std::filesystem::path &copyTo = {}, std::function<void(bool)> onSaved = {});
+
+    /// reads back the attachment, needs the GL context. Returns nullptr on failure
+    std::shared_ptr<FIBITMAP> downloadBitmap(size_t attachNr, GLenum intFormat);
+    /// Encodes and writes a bitmap, may be called on any thread. The file never appears half written.
+    /// fast: png files are written about 6 times faster but get slightly bigger
+    static bool saveBitmap(const std::shared_ptr<FIBITMAP>& bitmap, const std::filesystem::path &filename, bool fast = false);
     void deleteColorTextures() const;
     void deleteDepthTextures() const;
     void download(void *ptr, GLenum intFormat, GLenum extFormat = 0) const;
