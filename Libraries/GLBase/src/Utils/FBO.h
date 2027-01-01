@@ -62,7 +62,7 @@ public:
     /// reads back the attachment, needs the GL context. Returns nullptr on failure
     std::shared_ptr<FIBITMAP> downloadBitmap(size_t attachNr, GLenum intFormat);
     /// Encodes and writes a bitmap, may be called on any thread. The file never appears half written.
-    /// fast: png files are written about 6 times faster but get slightly bigger
+    /// fast: png files are written about 2 times faster but get bigger
     static bool saveBitmap(const std::shared_ptr<FIBITMAP>& bitmap, const std::filesystem::path &filename, bool fast = false);
     void deleteColorTextures() const;
     void deleteDepthTextures() const;

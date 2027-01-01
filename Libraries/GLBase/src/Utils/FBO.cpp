@@ -977,6 +977,10 @@ void FBO::checkFbo() {
 #ifdef ARA_USE_FREEIMAGE
 namespace {
 
+/// zlib level (1-9). Nearly all of the time for saving a png is spent there. Compared to the default (6) this is about 3 times
+/// faster and the files of photo like images get only 1-2% bigger, lower levels need about 10% more space
+constexpr int pngCompression = 4;
+
 std::pair<FREE_IMAGE_FORMAT, int> getFreeImageFormat(const filesystem::path &filename) {
     const auto ext = filename.extension();
     if (ext == ".gif") {
@@ -984,7 +988,7 @@ std::pair<FREE_IMAGE_FORMAT, int> getFreeImageFormat(const filesystem::path &fil
     } else if (ext == ".jpg" || ext == ".jpeg") {
         return { FIF_JPEG, 0 };
     } else if (ext == ".png") {
-        return { FIF_PNG, 0 };
+        return { FIF_PNG, pngCompression };
     } else if (ext == ".bmp") {
         return { FIF_BMP, 0 };
     } else if (ext == ".tif") {
